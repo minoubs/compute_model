@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MC-SIM // Stochastic &amp; Monte Carlo Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=VT323&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05080d;
+      --cyan: #1be7ff;
+      --cyan-dim: rgba(27, 231, 255, 0.14);
+      --cyan-glow: rgba(27, 231, 255, 0.36);
+      --magenta: #ff47b6;
+      --magenta-glow: rgba(255, 71, 182, 0.38);
+      --amber: #ffb800;
+      --emerald: #00ff9d;
+      --border: rgba(27, 231, 255, 0.34);
+      --panel: rgba(6, 12, 19, 0.88);
+      --text: #eafcff;
+      --muted: #7aa3b2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    .led-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(255, 71, 182, 0.1) 0%, rgba(5, 8, 13, 0.97) 75%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 6px 6px;
+      pointer-events: none;
+    }
+
+    #mcSimCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+    }
+
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .hud-middle {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      flex: 1;
+      margin: 12px 0;
+      min-height: 0;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      padding: 12px 14px;
+      position: relative;
+      box-shadow: 0 0 22px rgba(0, 0, 0, 0.65);
+    }
+
+    .l-frame::before, .l-frame::after {
+      content: '';
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--cyan);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .l-frame::before { top: -3px; left: -3px; border-width: 2px 0 0 2px; }
+    .l-frame::after { bottom: -3px; right: -3px; border-width: 0 2px 2px 0; }
+
+    .kicker {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .pixel-val {
+      font-family: 'VT323', monospace;
+      font-size: 32px;
+      line-height: 0.92;
+      color: var(--cyan);
+      text-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .mono-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .side-col {
+      width: 286px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .side-col::-webkit-scrollbar { width: 4px; }
+    .side-col::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      background: rgba(6, 12, 19, 0.92);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .hud-btn.active {
+      background: var(--cyan);
+      color: #06090e;
+      border-color: var(--cyan);
+    }
+
+    .hud-btn.magenta {
+      border-color: var(--magenta);
+      color: var(--magenta);
+    }
+
+    .hud-btn.magenta.active, .hud-btn.magenta:hover {
+      background: var(--magenta);
+      color: #06090e;
+      box-shadow: 0 0 14px var(--magenta-glow);
+    }
+
+    .hud-btn.emerald {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .hud-btn.emerald:hover {
+      background: var(--emerald);
+      color: #06090e;
+    }
+
+    .slider-block {
+      margin-top: 8px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(27, 231, 255, 0.25);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      background: var(--cyan);
+      border: 1px solid #06090e;
+    }
+
+    .telem-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+    }
+
+    .telem-cell {
+      border-left: 2px solid rgba(27, 231, 255, 0.35);
+      padding-left: 8px;
+    }
+
+    .status-banner {
+      pointer-events: auto;
+      padding: 8px 16px;
+      border: 1px solid var(--magenta);
+      background: rgba(6, 12, 19, 0.92);
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--magenta);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    @media (max-width: 920px) {
+      .side-col { width: 225px; }
+      .pixel-val { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="led-backdrop"></div>
+  <canvas id="mcSimCanvas"></canvas>
+
+  <div class="hud-layer">
+
+    <!-- TOP HUD BAR -->
+    <div class="hud-top">
+      <div class="hud-card l-frame" style="padding:10px 16px;">
+        <div class="kicker" style="margin-bottom:2px;">◈ PROBABILISTIC MONTE CARLO ENGINE</div>
+        <div style="font-family:'Chakra Petch',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.04em;">
+          STOCHASTIC SYSTEMS &amp; MONTE CARLO SIMULATOR
+        </div>
+      </div>
+
+      <div class="status-banner">
+        <span>●</span>
+        <span>x(t+1) = f(x(t)) + ε(t) // IDENTICAL START → DIVERGENT RANDOM TRAJECTORIES</span>
+      </div>
+
+      <div class="hud-card" style="display:flex;gap:8px;align-items:center;">
+        <a href="presentation.html" class="hud-btn magenta">← BACK TO SLIDES</a>
+        <button class="hud-btn emerald" onclick="generateEnsemble(true)">↻ RE-SAMPLE ENSEMBLE</button>
+      </div>
+    </div>
+
+    <!-- MIDDLE TELEMETRY & CONTROLS -->
+    <div class="hud-middle">
+
+      <!-- LEFT COLUMN: SCENARIO & NOISE CONTROLS -->
+      <div class="side-col">
+        <div class="hud-card l-frame">
+          <div class="kicker">🎲 STOCHASTIC DOMAIN SCENARIO</div>
+          <div class="btn-group">
+            <button class="hud-btn active" id="scenStock" onclick="setScenario('stock')">MARKET VOLATILITY</button>
+            <button class="hud-btn" id="scenToll" onclick="setScenario('toll')">VASHI TOLL QUEUE</button>
+            <button class="hud-btn" id="scenLidar" onclick="setScenario('lidar')">LIDAR SENSOR NOISE</button>
+          </div>
+          <div class="mono-label" id="scenDesc" style="margin-top:8px;color:#c8eaf5;line-height:1.45;text-transform:none;">
+            Geometric Brownian Motion: S(t+Δt) = S(t)·exp((μ - ½σ²)Δt + σ√Δt·Z) with Gaussian shocks Z ~ N(0,1).
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">🎛 MONTE CARLO PARAMETERS</div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">MONTE CARLO TRIALS (N)</span>
+              <span class="mono-label" id="lblTrials" style="color:var(--cyan);">120 RUNS</span>
+            </div>
+            <input type="range" id="sliderTrials" min="10" max="400" step="10" value="120" oninput="onParamChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">RANDOM NOISE VOLATILITY (σ)</span>
+              <span class="mono-label" id="lblSigma" style="color:var(--magenta);">0.28</span>
+            </div>
+            <input type="range" id="sliderSigma" min="0.00" max="0.80" step="0.02" value="0.28" oninput="onParamChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">DETERMINISTIC DRIFT (μ)</span>
+              <span class="mono-label" id="lblDrift" style="color:var(--emerald);">+0.12</span>
+            </div>
+            <input type="range" id="sliderDrift" min="-0.30" max="0.45" step="0.03" value="0.12" oninput="onParamChange()" />
+          </div>
+
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <button class="hud-btn" style="width:100%;" onclick="setZeroNoiseCompare()">SET σ = 0.00 (COMPARE DETERMINISTIC)</button>
+            <button class="hud-btn emerald" style="width:100%;" onclick="generateEnsemble(true)">⚡ RUN NEW RANDOM SEED</button>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">👁 ENVELOPE OVERLAYS</div>
+          <div class="btn-group">
+            <button class="hud-btn active" id="togPaths" onclick="toggleVis('paths')">SAMPLE PATHS</button>
+            <button class="hud-btn active" id="togBand" onclick="toggleVis('band')">90% CONFIDENCE BAND</button>
+            <button class="hud-btn active" id="togMean" onclick="toggleVis('mean')">MEAN TRAJECTORY</button>
+            <button class="hud-btn active" id="togHist" onclick="toggleVis('hist')">TERMINAL HISTOGRAM</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: ENSEMBLE STATISTICS & TERMINAL DISTRIBUTION -->
+      <div class="side-col">
+        <div class="hud-card l-frame">
+          <div class="kicker">📊 ENSEMBLE STATISTICS (T = FINAL)</div>
+          <div class="telem-grid">
+            <div class="telem-cell">
+              <div class="mono-label">ENSEMBLE MEAN</div>
+              <div class="pixel-val" id="statMean" style="color:var(--emerald);">112.4</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">STD DEV (Spread)</div>
+              <div class="pixel-val" id="statStd" style="color:var(--magenta);">±24.8</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">95TH PERCENTILE</div>
+              <div class="pixel-val" id="statP95" style="color:var(--cyan);">158.2</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">5TH PERCENTILE</div>
+              <div class="pixel-val" id="statP05" style="color:var(--amber);">76.1</div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(27,231,255,0.2);">
+            <div class="mono-label" id="riskInsight" style="color:#c8eaf5;line-height:1.45;text-transform:none;">
+              Even though every run starts at the exact same point (100.0), random noise spreads outcomes across a bell-shaped terminal distribution.
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">📐 STOCHASTIC VS. DETERMINISTIC</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;line-height:1.55;color:#b7dde8;">
+            • <strong style="color:var(--cyan);">σ = 0:</strong> All N trajectories collapse into 1 identical deterministic curve.<br>
+            • <strong style="color:var(--magenta);">σ &gt; 0:</strong> Every step injects Gaussian/Poisson randomness ε(t).<br>
+            • <strong style="color:var(--emerald);">Monte Carlo Law:</strong> Standard error shrinks as 1/√N as you increase trial count N.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BOTTOM FOOTER -->
+    <div class="hud-bottom">
+      <div class="hud-card" style="padding:7px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+        <span class="mono-label" style="color:var(--emerald);">■ ENSEMBLE MEAN E[x(t)]</span>
+        <span class="mono-label" style="color:var(--magenta);">■ 5% – 95% PROBABILITY ENVELOPE</span>
+        <span class="mono-label" style="color:var(--cyan);">■ INDIVIDUAL MONTE CARLO REALIZATIONS</span>
+      </div>
+
+      <div class="hud-card" style="padding:7px 14px;">
+        <span class="mono-label">CLICK ANYWHERE ON GRAPH TO HIGHLIGHT SINGLE REALIZATION</span>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const canvas = document.getElementById('mcSimCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+
+    window.addEventListener('resize', () => {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W;
+      canvas.height = H;
+    });
+
+    const STEPS = 90;
+    const state = {
+      scenario: 'stock', // 'stock' | 'toll' | 'lidar'
+      trials: 120,
+      sigma: 0.28,
+      drift: 0.12,
+      animProgress: 0,
+      highlightedRun: 0,
+      vis: {
+        paths: true,
+        band: true,
+        mean: true,
+        hist: true
+      }
+    };
+
+    let trajectories = [];
+    let meanCurve = [];
+    let p05Curve = [];
+    let p95Curve = [];
+
+    // Box-Muller Standard Normal RNG Z ~ N(0, 1)
+    function randNormal() {
+      let u1 = 0, u2 = 0;
+      while (u1 === 0) u1 = Math.random();
+      while (u2 === 0) u2 = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+    }
+
+    function setScenario(scen) {
+      state.scenario = scen;
+      ['scenStock', 'scenToll', 'scenLidar'].forEach(id => document.getElementById(id).classList.remove('active'));
+
+      if (scen === 'stock') {
+        document.getElementById('scenStock').classList.add('active');
+        state.sigma = 0.28;
+        state.drift = 0.12;
+        document.getElementById('scenDesc').textContent =
+          'Geometric Brownian Motion: S(t+Δt) = S(t)·exp((μ - ½σ²)Δt + σ√Δt·Z) with Gaussian shocks Z ~ N(0,1).';
+      } else if (scen === 'toll') {
+        document.getElementById('scenToll').classList.add('active');
+        state.sigma = 0.36;
+        state.drift = 0.18;
+        document.getElementById('scenDesc').textContent =
+          'Vashi Toll Plaza Queue: Random Poisson vehicle arrivals minus service capacity; queue surges unpredictably during rush-hour bursts.';
+      } else if (scen === 'lidar') {
+        document.getElementById('scenLidar').classList.add('active');
+        state.sigma = 0.24;
+        state.drift = 0.00;
+        document.getElementById('scenDesc').textContent =
+          'Autonomous Robot LiDAR Rangefinder: True wall distance is 100.0m, but thermal & ambient noise ε(t) causes continuous sensor jitter.';
+      }
+
+      document.getElementById('sliderSigma').value = state.sigma;
+      document.getElementById('sliderDrift').value = state.drift;
+      onParamChange();
+    }
+
+    function setZeroNoiseCompare() {
+      state.sigma = 0;
+      document.getElementById('sliderSigma').value = 0;
+      onParamChange();
+    }
+
+    function onParamChange() {
+      state.trials = parseInt(document.getElementById('sliderTrials').value, 10);
+      state.sigma = parseFloat(document.getElementById('sliderSigma').value);
+      state.drift = parseFloat(document.getElementById('sliderDrift').value);
+
+      document.getElementById('lblTrials').textContent = `${state.trials} RUNS`;
+      document.getElementById('lblSigma').textContent = state.sigma.toFixed(2);
+      document.getElementById('lblDrift').textContent = `${state.drift >= 0 ? '+' : ''}${state.drift.toFixed(2)}`;
+
+      generateEnsemble(true);
+    }
+
+    function toggleVis(key) {
+      state.vis[key] = !state.vis[key];
+      const ids = { paths: 'togPaths', band: 'togBand', mean: 'togMean', hist: 'togHist' };
+      document.getElementById(ids[key]).classList.toggle('active', state.vis[key]);
+    }
+
+    function generateEnsemble(animate = true) {
+      trajectories = [];
+      const dt = 1.0 / STEPS;
+
+      for (let r = 0; r < state.trials; r++) {
+        const path = new Float32Array(STEPS + 1);
+        let val = 100.0;
+        path[0] = val;
+
+        for (let t = 1; t <= STEPS; t++) {
+          const z = randNormal();
+          if (state.scenario === 'stock') {
+            val = val * Math.exp((state.drift - 0.5 * state.sigma * state.sigma) * dt + state.sigma * Math.sqrt(dt) * z);
+          } else if (state.scenario === 'toll') {
+            // Queueing accumulation with arrival bursts and non-negative floor
+            const netArrival = (state.drift * 45) * dt + (state.sigma * 22) * Math.sqrt(dt) * z;
+            val = Math.max(40, val + netArrival);
+          } else {
+            // LiDAR noisy measurement around deterministic reference trajectory
+            const trueSignal = 100.0 + state.drift * 40 * (t / STEPS);
+            val = trueSignal + z * (state.sigma * 38);
+          }
+          path[t] = val;
+        }
+        trajectories.push(path);
+      }
+
+      // Compute Percentile Envelopes & Mean at each step
+      meanCurve = new Float32Array(STEPS + 1);
+      p05Curve = new Float32Array(STEPS + 1);
+      p95Curve = new Float32Array(STEPS + 1);
+
+      const col = new Float32Array(state.trials);
+      for (let t = 0; t <= STEPS; t++) {
+        let sum = 0;
+        for (let r = 0; r < state.trials; r++) {
+          col[r] = trajectories[r][t];
+          sum += col[r];
+        }
+        col.sort();
+        meanCurve[t] = sum / state.trials;
+        p05Curve[t] = col[Math.floor(0.05 * (state.trials - 1))];
+        p95Curve[t] = col[Math.floor(0.95 * (state.trials - 1))];
+      }
+
+      // Terminal summary stats
+      const finalMean = meanCurve[STEPS];
+      const finalP05 = p05Curve[STEPS];
+      const finalP95 = p95Curve[STEPS];
+      let varSum = 0;
+      for (let r = 0; r < state.trials; r++) {
+        const diff = trajectories[r][STEPS] - finalMean;
+        varSum += diff * diff;
+      }
+      const stdDev = Math.sqrt(varSum / state.trials);
+
+      document.getElementById('statMean').textContent = finalMean.toFixed(1);
+      document.getElementById('statStd').textContent = `±${stdDev.toFixed(1)}`;
+      document.getElementById('statP95').textContent = finalP95.toFixed(1);
+      document.getElementById('statP05').textContent = finalP05.toFixed(1);
+
+      if (state.sigma === 0) {
+        document.getElementById('riskInsight').textContent =
+          'ZERO NOISE (σ = 0.00): All ' + state.trials + ' trajectories overlap 100% identically—behaving as a pure deterministic system!';
+      } else {
+        document.getElementById('riskInsight').textContent =
+          `90% of simulated outcomes land between ${finalP05.toFixed(1)} and ${finalP95.toFixed(1)} (spread ±${stdDev.toFixed(1)}) from identical initial state 100.0.`;
+      }
+
+      state.highlightedRun = 0;
+      state.animProgress = animate ? 0.02 : 1.0;
+    }
+
+    canvas.addEventListener('mousedown', () => {
+      state.highlightedRun = (state.highlightedRun + 1) % Math.max(1, state.trials);
+    });
+
+    function renderScene() {
+      ctx.clearRect(0, 0, W, H);
+
+      const leftMargin = Math.min(330, W * 0.25);
+      const rightMargin = Math.min(340, W * 0.26);
+      const topMargin = 95;
+      const bottomMargin = 82;
+
+      const histWidth = state.vis.hist ? 92 : 0;
+      const plotX0 = leftMargin;
+      const plotX1 = Math.max(plotX0 + 220, W - rightMargin - histWidth - 16);
+      const plotY0 = topMargin;
+      const plotY1 = H - bottomMargin;
+      const plotW = plotX1 - plotX0;
+      const plotH = plotY1 - plotY0;
+
+      // Determine dynamic vertical bounds
+      let minVal = 65;
+      let maxVal = 145;
+      for (let t = 0; t <= STEPS; t++) {
+        if (p05Curve[t] - 12 < minVal) minVal = p05Curve[t] - 12;
+        if (p95Curve[t] + 12 > maxVal) maxVal = p95Curve[t] + 12;
+      }
+      minVal = Math.max(0, minVal);
+
+      const mapX = (t) => plotX0 + (t / STEPS) * plotW;
+      const mapY = (val) => plotY1 - ((val - minVal) / Math.max(1, maxVal - minVal)) * plotH;
+
+      // Plot Frame & Gridlines
+      ctx.strokeStyle = 'rgba(27, 231, 255, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(plotX0, plotY0, plotW, plotH);
+
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#7aa3b2';
+      for (let g = 0; g <= 4; g++) {
+        const frac = g / 4;
+        const gy = plotY0 + frac * plotH;
+        const gVal = maxVal - frac * (maxVal - minVal);
+        ctx.beginPath();
+        ctx.moveTo(plotX0, gy);
+        ctx.lineTo(plotX1, gy);
+        ctx.stroke();
+        ctx.fillText(gVal.toFixed(0), plotX0 - 30, gy + 3);
+      }
+
+      // Baseline reference line at Initial State = 100.0
+      const y100 = mapY(100);
+      if (y100 >= plotY0 && y100 <= plotY1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(plotX0, y100);
+        ctx.lineTo(plotX1, y100);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const maxStepDrawn = Math.max(1, Math.floor(STEPS * state.animProgress));
+
+      // 1. 90% Confidence Envelope Band (5th to 95th percentile)
+      if (state.vis.band && maxStepDrawn > 1) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 71, 182, 0.14)';
+        ctx.strokeStyle = 'rgba(255, 71, 182, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let t = 0; t <= maxStepDrawn; t++) {
+          const x = mapX(t);
+          const y = mapY(p95Curve[t]);
+          if (t === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        for (let t = maxStepDrawn; t >= 0; t--) {
+          ctx.lineTo(mapX(t), mapY(p05Curve[t]));
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Individual Monte Carlo Sample Paths
+      if (state.vis.paths && maxStepDrawn > 1) {
+        const alpha = Math.max(0.08, Math.min(0.45, 18 / state.trials));
+        ctx.strokeStyle = `rgba(27, 231, 255, ${alpha})`;
+        ctx.lineWidth = 1.1;
+
+        for (let r = 0; r < trajectories.length; r++) {
+          if (r === state.highlightedRun) continue;
+          const path = trajectories[r];
+          ctx.beginPath();
+          for (let t = 0; t <= maxStepDrawn; t++) {
+            const x = mapX(t);
+            const y = mapY(path[t]);
+            if (t === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+
+        // Highlighted Single Run (White/Amber)
+        if (trajectories[state.highlightedRun]) {
+          const hPath = trajectories[state.highlightedRun];
+          ctx.strokeStyle = '#ffb800';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          for (let t = 0; t <= maxStepDrawn; t++) {
+            const x = mapX(t);
+            const y = mapY(hPath[t]);
+            if (t === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 3. Ensemble Mean Curve
+      if (state.vis.mean && maxStepDrawn > 1) {
+        ctx.strokeStyle = '#00ff9d';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        for (let t = 0; t <= maxStepDrawn; t++) {
+          const x = mapX(t);
+          const y = mapY(meanCurve[t]);
+          if (t === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // 4. Right-Side Terminal Probability Histogram
+      if (state.vis.hist && trajectories.length > 0) {
+        const histX0 = plotX1 + 12;
+        const bins = 22;
+        const counts = new Array(bins).fill(0);
+        let maxBin = 1;
+
+        for (let r = 0; r < trajectories.length; r++) {
+          const v = trajectories[r][maxStepDrawn];
+          const norm = Math.max(0, Math.min(0.999, (v - minVal) / Math.max(1, maxVal - minVal)));
+          const bIdx = Math.floor(norm * bins);
+          counts[bIdx]++;
+          if (counts[bIdx] > maxBin) maxBin = counts[bIdx];
+        }
+
+        const binH = plotH / bins;
+        for (let b = 0; b < bins; b++) {
+          const barW = (counts[b] / maxBin) * histWidth;
+          const by = plotY1 - (b + 1) * binH;
+          ctx.fillStyle = 'rgba(255, 71, 182, 0.45)';
+          ctx.strokeStyle = '#ff47b6';
+          ctx.lineWidth = 1;
+          if (barW > 0.5) {
+            ctx.fillRect(histX0, by + 1, barW, Math.max(2, binH - 2));
+            ctx.strokeRect(histX0, by + 1, barW, Math.max(2, binH - 2));
+          }
+        }
+        ctx.fillStyle = '#ff47b6';
+        ctx.fillText('PDF DIST', histX0, plotY0 - 6);
+      }
+
+      // Initial Anchor Node at t = 0
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(plotX0, mapY(100), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    window.onload = function () {
+      generateEnsemble(true);
+      function loop() {
+        requestAnimationFrame(loop);
+        if (state.animProgress < 1.0) {
+          state.animProgress = Math.min(1.0, state.animProgress + 0.025);
+        }
+        renderScene();
+      }
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
