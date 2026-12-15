@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HEX-6 // Telemetry &amp; Physics Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=VT323&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #06090e;
+      --cyan: #1be7ff;
+      --cyan-dim: rgba(27, 231, 255, 0.14);
+      --cyan-glow: rgba(27, 231, 255, 0.36);
+      --emerald: #00ff9d;
+      --emerald-glow: rgba(0, 255, 157, 0.38);
+      --magenta: #ff47b6;
+      --magenta-dim: rgba(255, 71, 182, 0.16);
+      --magenta-glow: rgba(255, 71, 182, 0.42);
+      --amber: #ffb800;
+      --border: rgba(27, 231, 255, 0.34);
+      --panel: rgba(6, 12, 19, 0.86);
+      --text: #eafcff;
+      --muted: #7aa3b2;
+    }
+
+    body.alert-state {
+      --border: rgba(255, 71, 182, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    /* Halftone LED Matrix Backdrop */
+    .led-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image:
+        radial-gradient(circle at 50% 45%, rgba(27, 231, 255, 0.12) 0%, rgba(6, 9, 14, 0.96) 72%),
+        radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 100% 100%, 6px 6px;
+      pointer-events: none;
+    }
+
+    body.alert-state .led-backdrop {
+      background-image:
+        radial-gradient(circle at 50% 45%, rgba(255, 71, 182, 0.18) 0%, rgba(6, 9, 14, 0.96) 72%),
+        radial-gradient(rgba(255, 71, 182, 0.12) 1px, transparent 1px);
+    }
+
+    #simCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+    }
+
+    /* HUD Layout Overlay */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .hud-middle {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      flex: 1;
+      margin: 12px 0;
+      min-height: 0;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      padding: 12px 14px;
+      position: relative;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Corner L-Bracket Reticles */
+    .l-frame::before, .l-frame::after {
+      content: '';
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--cyan);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .l-frame::before { top: -3px; left: -3px; border-width: 2px 0 0 2px; }
+    .l-frame::after { bottom: -3px; right: -3px; border-width: 0 2px 2px 0; }
+    body.alert-state .l-frame::before,
+    body.alert-state .l-frame::after { border-color: var(--magenta); }
+
+    .kicker {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    body.alert-state .kicker {
+      color: var(--magenta);
+    }
+
+    .pixel-val {
+      font-family: 'VT323', monospace;
+      font-size: 34px;
+      line-height: 0.92;
+      color: var(--cyan);
+      text-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .pixel-val.magenta {
+      color: var(--magenta);
+      text-shadow: 0 0 12px var(--magenta-glow);
+    }
+
+    .pixel-val.amber {
+      color: var(--amber);
+    }
+
+    .mono-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Side Columns */
+    .side-col {
+      width: 278px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .side-col::-webkit-scrollbar { width: 4px; }
+    .side-col::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .telem-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+    }
+
+    .telem-cell {
+      border-left: 2px solid rgba(27, 231, 255, 0.35);
+      padding-left: 8px;
+    }
+
+    /* Battery Bar */
+    .bat-bar-outer {
+      width: 100%;
+      height: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.6);
+      padding: 2px;
+      margin: 6px 0;
+    }
+
+    .bat-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--cyan);
+      transition: width 0.12s linear, background-color 0.25s ease;
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    /* Motor RPM Bars */
+    .motor-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+
+    .motor-track {
+      flex: 1;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      position: relative;
+    }
+
+    .motor-fill {
+      height: 100%;
+      background: var(--cyan);
+      width: 65%;
+      transition: width 0.08s linear;
+    }
+
+    /* Wind Compass & Aero HUD Widget */
+    .wind-hud-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .wind-compass {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: radial-gradient(circle, rgba(27, 231, 255, 0.12) 0%, rgba(6, 12, 19, 0.95) 75%);
+      position: relative;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wind-compass::before {
+      content: 'N';
+      position: absolute;
+      top: 2px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8px;
+      color: var(--muted);
+    }
+
+    .wind-needle {
+      width: 2px;
+      height: 46px;
+      position: relative;
+      transition: transform 0.12s ease-out;
+    }
+
+    .wind-needle::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -4px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-bottom: 12px solid var(--amber);
+      filter: drop-shadow(0 0 6px var(--amber));
+    }
+
+    .wind-needle::after {
+      content: '';
+      position: absolute;
+      top: 10px;
+      left: 0;
+      width: 2px;
+      height: 32px;
+      background: linear-gradient(to bottom, var(--amber), rgba(27, 231, 255, 0.25));
+    }
+
+    .aero-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      display: inline-block;
+      margin-top: 4px;
+    }
+
+    .aero-badge.gusting {
+      border-color: var(--amber);
+      color: #06090e;
+      background: var(--amber);
+    }
+
+    /* Interactive Buttons & Sliders */
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      background: rgba(6, 12, 19, 0.9);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .hud-btn.active {
+      background: var(--cyan);
+      color: #06090e;
+      border-color: var(--cyan);
+    }
+
+    .hud-btn.danger {
+      border-color: var(--magenta);
+      color: var(--magenta);
+    }
+
+    .hud-btn.danger.active, .hud-btn.danger:hover {
+      background: var(--magenta);
+      color: #06090e;
+      box-shadow: 0 0 14px var(--magenta-glow);
+    }
+
+    .hud-btn.success {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .hud-btn.success.active, .hud-btn.success:hover {
+      background: var(--emerald);
+      color: #06090e;
+      box-shadow: 0 0 14px var(--emerald-glow);
+    }
+
+    .slider-block {
+      margin-top: 8px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(27, 231, 255, 0.25);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      background: var(--cyan);
+      border: 1px solid #06090e;
+    }
+
+    /* Warning Banner */
+    .status-banner {
+      pointer-events: auto;
+      padding: 8px 18px;
+      border: 1px solid var(--cyan);
+      background: rgba(6, 12, 19, 0.9);
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-banner.warning {
+      border-color: var(--amber);
+      color: var(--amber);
+      animation: blinkBorder 0.7s infinite alternate;
+    }
+
+    .status-banner.critical {
+      border-color: var(--magenta);
+      color: var(--magenta);
+      background: rgba(34, 8, 24, 0.94);
+      box-shadow: 0 0 22px var(--magenta-glow);
+      animation: blinkBorder 0.35s infinite alternate;
+    }
+
+    @keyframes blinkBorder {
+      from { opacity: 0.72; }
+      to { opacity: 1; }
+    }
+
+    /* Mission Result & Crash Overlay Modal */
+    #crashModal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 99999;
+      background: rgba(6, 9, 14, 0.82);
+      backdrop-filter: blur(6px);
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+    }
+
+    #crashModal.visible {
+      display: flex !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .crash-card {
+      width: min(510px, 92vw);
+      background: rgba(10, 14, 20, 0.96);
+      border: 2px solid var(--magenta);
+      padding: 24px 26px;
+      box-shadow: 0 0 40px rgba(255, 71, 182, 0.4);
+      position: relative;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .crash-card.mission-pass {
+      border-color: var(--emerald);
+      box-shadow: 0 0 42px var(--emerald-glow);
+    }
+
+    .crash-card.mission-pass::before,
+    .crash-card.mission-pass::after {
+      border-color: var(--emerald);
+    }
+
+    .crash-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 18px 0 22px 0;
+      padding: 14px;
+      background: rgba(255, 71, 182, 0.08);
+      border: 1px solid rgba(255, 71, 182, 0.35);
+    }
+
+    .crash-card.mission-pass .crash-grid {
+      background: rgba(0, 255, 157, 0.07);
+      border-color: rgba(0, 255, 157, 0.35);
+    }
+
+    .repair-btn {
+      width: 100%;
+      padding: 13px 18px;
+      background: var(--magenta);
+      color: #06090e;
+      border: none;
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.15s ease, background-color 0.2s ease;
+    }
+
+    .crash-card.mission-pass .repair-btn {
+      background: var(--emerald);
+    }
+
+    .repair-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 6px 6px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    /* Attitude Artificial Horizon Mini-Widget */
+    .horizon-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 900px) {
+      .side-col { width: 215px; }
+      .pixel-val { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="led-backdrop"></div>
+  <canvas id="simCanvas"></canvas>
+
+  <!-- HUD OVERLAY -->
+  <div class="hud-layer">
+
+    <!-- TOP BAR -->
+    <div class="hud-top">
+      <div class="hud-card l-frame" style="padding:10px 16px;">
+        <div class="kicker" style="margin-bottom:2px;">◈ HEX-6 SITL PHYSICS ENGINE</div>
+        <div style="font-family:'Chakra Petch',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.04em;">
+          HEXACOPTER TELEMETRY &amp; FAILURE SIMULATOR
+        </div>
+      </div>
+
+      <div id="statusBanner" class="status-banner">
+        <span id="statusDot">●</span>
+        <span id="statusText">NOMINAL FLIGHT // 3S LIPO HEALTHY</span>
+      </div>
+
+      <div class="hud-card" style="display:flex;gap:8px;align-items:center;">
+        <button class="hud-btn" id="btnCamToggle" onclick="cycleCamera()">CAM: ORBIT</button>
+        <button class="hud-btn" id="btnAudio" onclick="toggleAudio()">SFX: OFF</button>
+        <button class="hud-btn danger" onclick="repairAndReset()">REPAIR &amp; RECHARGE ↺</button>
+      </div>
+    </div>
+
+    <!-- MIDDLE TELEMETRY & CONTROLS -->
+    <div class="hud-middle">
+
+      <!-- LEFT COLUMN: LIVE FLIGHT TELEMETRY -->
+      <div class="side-col">
+        <!-- Battery Telemetry -->
+        <div class="hud-card l-frame">
+          <div class="kicker">⚡ 3S LIPO POWER SYSTEM</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <div>
+              <span class="pixel-val" id="valBatPct">100%</span>
+              <span class="mono-label" style="margin-left:4px;">SOC</span>
+            </div>
+            <div style="text-align:right;">
+              <span class="pixel-val" id="valVolt" style="font-size:28px;">12.60V</span>
+            </div>
+          </div>
+          <div class="bat-bar-outer">
+            <div class="bat-bar-fill" id="batBarFill"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span class="mono-label">DRAW: <strong id="valCurrent" style="color:var(--text);">18.4 A</strong></span>
+            <span class="mono-label">MASS: <strong style="color:var(--text);">1.60 KG</strong></span>
+          </div>
+        </div>
+
+        <!-- Kinematic Telemetry -->
+        <div class="hud-card">
+          <div class="kicker">⌖ KINEMATICS &amp; POSITION</div>
+          <div class="telem-grid">
+            <div class="telem-cell">
+              <div class="mono-label">ALTITUDE (Z)</div>
+              <div class="pixel-val" id="valAlt">12.0 m</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">VERT VEL (Vz)</div>
+              <div class="pixel-val" id="valVz">+0.0 m/s</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">GROUND SPD</div>
+              <div class="pixel-val" id="valVxy">0.0 m/s</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">THRUST/WT</div>
+              <div class="pixel-val" id="valTwr">1.00 G</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Attitude Telemetry -->
+        <div class="hud-card">
+          <div class="kicker">🧭 ATTITUDE (IMU)</div>
+          <div class="telem-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="telem-cell">
+              <div class="mono-label">ROLL</div>
+              <div class="pixel-val" id="valRoll" style="font-size:26px;">0.0°</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">PITCH</div>
+              <div class="pixel-val" id="valPitch" style="font-size:26px;">0.0°</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">YAW</div>
+              <div class="pixel-val" id="valYaw" style="font-size:26px;">0°</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Motor RPM Telemetry -->
+        <div class="hud-card">
+          <div class="kicker">⚙ ROTOR RPM (M1 – M6)</div>
+          <div id="motorBars"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: FLIGHT MODES & PARAMETERS -->
+      <div class="side-col">
+        <!-- Takeoff & Precision Circle Landing Mission Card -->
+        <div class="hud-card l-frame">
+          <div class="kicker">🎯 TAKEOFF &amp; LANDING MISSION</div>
+          <div class="btn-group" style="margin-bottom:8px;">
+            <button class="hud-btn success" id="btnTakeoff" style="flex:1;" onclick="commandTakeoff()">▲ TAKEOFF (T)</button>
+            <button class="hud-btn danger" id="btnLand" style="flex:1;" onclick="commandLand()">▼ LAND NOW (L)</button>
+          </div>
+          <button class="hud-btn" style="width:100%;margin-bottom:8px;" onclick="randomizeTargetPad()">⌖ MOVE TARGET CIRCLE ZONE</button>
+          <div style="display:flex;justify-content:space-between;">
+            <span class="mono-label">PAD OFFSET: <strong id="valPadDist" style="color:var(--cyan);">0.0 m</strong></span>
+            <span class="mono-label">ZONE: <strong id="valPadZone" style="color:var(--emerald);">INSIDE (R=2.6m)</strong></span>
+          </div>
+        </div>
+
+        <div class="hud-card l-frame">
+          <div class="kicker">🎮 FLIGHT CONTROLLER MODE</div>
+          <div class="btn-group">
+            <button class="hud-btn active" id="modeAuto" onclick="setFlightMode('auto')">AUTO PATROL</button>
+            <button class="hud-btn" id="modeManual" onclick="setFlightMode('manual')">MANUAL PILOT</button>
+            <button class="hud-btn" id="modeGust" onclick="setFlightMode('gust')">WIND GUST TEST</button>
+          </div>
+          <div id="manualHint" class="mono-label" style="margin-top:8px;color:var(--cyan);display:none;">
+            WASD / ARROWS: PITCH &amp; ROLL<br>SPACE / SHIFT: CLIMB &amp; DESCEND
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">🎛 SIMULATION PARAMETERS</div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">TARGET ALT / THROTTLE</span>
+              <span class="mono-label" id="lblTargetAlt" style="color:var(--cyan);">12.0 m</span>
+            </div>
+            <input type="range" id="sliderTargetAlt" min="2" max="28" step="0.5" value="12" oninput="onSliderChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">BATTERY DRAIN SPEED</span>
+              <span class="mono-label" id="lblDrainRate" style="color:var(--amber);">3x FAST</span>
+            </div>
+            <input type="range" id="sliderDrain" min="1" max="15" step="1" value="3" oninput="onSliderChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">WIND DISTURBANCE</span>
+              <span class="mono-label" id="lblWind" style="color:var(--cyan);">2.5 m/s</span>
+            </div>
+            <input type="range" id="sliderWind" min="0" max="14" step="0.5" value="2.5" oninput="onSliderChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">WIND DIRECTION ANGLE</span>
+              <span class="mono-label" id="lblWindDir" style="color:var(--amber);">045° NE</span>
+            </div>
+            <input type="range" id="sliderWindDir" min="0" max="360" step="5" value="45" oninput="onSliderChange()" />
+          </div>
+
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <button class="hud-btn" style="width:100%;border-color:var(--amber);color:var(--amber);" onclick="triggerSuddenGust()">⚡ TRIGGER SUDDEN GUST (+11 M/S)</button>
+            <button class="hud-btn danger" style="width:100%;" onclick="forceLowBattery()">DRAIN TO 12% (DEMO FALL)</button>
+          </div>
+        </div>
+
+        <!-- Wind Vane & Aerodynamic Drag Telemetry -->
+        <div class="hud-card l-frame">
+          <div class="kicker">🌬 AERODYNAMIC WIND TELEMETRY</div>
+          <div class="wind-hud-row">
+            <div class="wind-compass">
+              <div class="wind-needle" id="windCompassNeedle"></div>
+            </div>
+            <div style="flex:1;">
+              <div style="display:flex;justify-content:space-between;">
+                <span class="mono-label">SPEED: <strong id="valWindSpd" style="color:var(--amber);">2.5 m/s</strong></span>
+                <span class="mono-label">PEAK: <strong id="valWindPeak" style="color:var(--text);">2.5</strong></span>
+              </div>
+              <div style="display:flex;justify-content:space-between;margin-top:3px;">
+                <span class="mono-label">DRAG: <strong id="valAeroDrag" style="color:var(--magenta);">1.2 N</strong></span>
+                <span class="mono-label">DRIFT: <strong id="valDriftVel" style="color:var(--cyan);">0.0 m/s</strong></span>
+              </div>
+              <div class="aero-badge" id="aeroStatusBadge">COMPENSATING WIND</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">📐 LIVE PHYSICS EQUATIONS</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;line-height:1.55;color:#b7dde8;">
+            • F_wind = ½·ρ·Cd·A·(v_wind - v_drone)²<br>
+            • PID Tilts Airframe INTO Wind Vector<br>
+            • V_bat = 9.0 + 3.6·(SOC/100) [Sag]<br>
+            • Cutoff: V_bat &lt; 9.5V → Freefall
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BOTTOM TELEMETRY FOOTER -->
+    <div class="hud-bottom">
+      <div class="hud-card" style="padding:7px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+        <span class="mono-label">GRAVITY: <strong style="color:var(--cyan);">9.81 m/s²</strong></span>
+        <span class="mono-label">FRAME: <strong id="footerFrameStatus" style="color:var(--cyan);">INTACT (AL-6061)</strong></span>
+        <span class="mono-label" style="color:var(--amber);">■ WIND FORCE</span>
+        <span class="mono-label" style="color:var(--cyan);">■ THRUST COMP</span>
+        <span class="mono-label" style="color:var(--magenta);">■ NET DRIFT</span>
+      </div>
+
+      <div class="hud-card" style="padding:7px 14px;">
+        <span class="mono-label">DRAG MOUSE TO ORBIT // SCROLL TO ZOOM</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CRASH & STRUCTURAL FAILURE REPORT MODAL -->
+  <div id="crashModal">
+    <div class="crash-card l-frame" id="missionResultCard">
+      <div class="kicker" id="missionModalKicker" style="color:var(--magenta);">⚠ MISSION EVALUATION // TOUCHDOWN LOG</div>
+      <h2 id="missionModalTitle" style="font-family:'Chakra Petch',sans-serif;font-size:28px;font-weight:700;color:#ffffff;line-height:1.1;">
+        HEXACOPTER FRAME BROKEN
+      </h2>
+      <p id="missionModalReason" style="font-size:13.5px;color:#e7bfd7;margin-top:8px;line-height:1.45;">
+        LiPo voltage dropped below motor ESC cutoff threshold. Loss of lift caused uncontrolled asymmetric tumble and high-G ground impact.
+      </p>
+
+      <div class="crash-grid">
+        <div>
+          <div class="mono-label">PAD CENTER OFFSET</div>
+          <div class="pixel-val magenta" id="crashPadOffset">0.00 m</div>
+        </div>
+        <div>
+          <div class="mono-label">TOUCHDOWN Vz SPEED</div>
+          <div class="pixel-val magenta" id="crashImpactVel">14.8 m/s</div>
+        </div>
+        <div>
+          <div class="mono-label">TOUCHDOWN TILT</div>
+          <div class="pixel-val magenta" id="crashTiltDeg">0.0°</div>
+        </div>
+        <div>
+          <div class="mono-label">REMAINING BATTERY</div>
+          <div class="pixel-val magenta" id="crashFinalVolt">100% (12.6V)</div>
+        </div>
+      </div>
+
+      <button class="repair-btn" id="missionResetBtn" onclick="repairAndReset()">
+        NEW MISSION / RESET ON PAD (100%) ↺
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. THREE.JS 3D SCENE SETUP & CYBERPUNK TERRAIN
+       ========================================================================= */
+    const canvas = document.getElementById('simCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x06090e, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 250);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0x88d8ff, 0.7);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0x1be7ff, 1.2);
+    dirLight.position.set(18, 35, 22);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0xff47b6, 0.65);
+    rimLight.position.set(-20, 15, -18);
+    scene.add(rimLight);
+
+    // Gridded Cyber Ground Plane
+    const gridHelper = new THREE.GridHelper(140, 56, 0x1be7ff, 0x0e2a38);
+    gridHelper.position.y = 0;
+    scene.add(gridHelper);
+
+    // Precision Circular Target Landing Pad (Radius = 2.6m)
+    const PAD_RADIUS = 2.6;
+    const BULLSEYE_RADIUS = 0.6;
+    const landingPadGroup = new THREE.Group();
+    scene.add(landingPadGroup);
+
+    // Outer Target Perimeter Ring
+    const outerPadMat = new THREE.MeshBasicMaterial({ color: 0x1be7ff, side: THREE.DoubleSide });
+    const outerPadRing = new THREE.Mesh(new THREE.RingGeometry(PAD_RADIUS - 0.16, PAD_RADIUS, 48), outerPadMat);
+    outerPadRing.rotation.x = -Math.PI / 2;
+    outerPadRing.position.y = 0.025;
+    landingPadGroup.add(outerPadRing);
+
+    // Translucent Pad Deck Fill
+    const padFillMat = new THREE.MeshBasicMaterial({
+      color: 0x1be7ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.09
+    });
+    const padFillDisc = new THREE.Mesh(new THREE.CircleGeometry(PAD_RADIUS - 0.16, 48), padFillMat);
+    padFillDisc.rotation.x = -Math.PI / 2;
+    padFillDisc.position.y = 0.02;
+    landingPadGroup.add(padFillDisc);
+
+    // Inner Bullseye Ring (0.6m)
+    const bullseyeMat = new THREE.MeshBasicMaterial({ color: 0x00ff9d, side: THREE.DoubleSide });
+    const bullseyeRing = new THREE.Mesh(new THREE.RingGeometry(BULLSEYE_RADIUS - 0.08, BULLSEYE_RADIUS, 32), bullseyeMat);
+    bullseyeRing.rotation.x = -Math.PI / 2;
+    bullseyeRing.position.y = 0.03;
+    landingPadGroup.add(bullseyeRing);
+
+    // Illuminated 'H' Center Helipad Marker
+    const hMat = new THREE.MeshBasicMaterial({ color: 0x00ff9d });
+    const hLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.72), hMat);
+    hLeft.position.set(-0.22, 0.035, 0);
+    const hRight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.72), hMat);
+    hRight.position.set(0.22, 0.035, 0);
+    const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.12), hMat);
+    hCross.position.set(0, 0.035, 0);
+    landingPadGroup.add(hLeft, hRight, hCross);
+
+    // Degree Tick Marks around Target Circle Perimeter
+    for (let deg = 0; deg < 360; deg += 30) {
+      const rad = THREE.MathUtils.degToRad(deg);
+      const isCardinal = deg % 90 === 0;
+      const tickLen = isCardinal ? 0.34 : 0.18;
+      const tick = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.02, tickLen),
+        new THREE.MeshBasicMaterial({ color: isCardinal ? 0xff47b6 : 0x1be7ff })
+      );
+      const rPos = PAD_RADIUS + tickLen * 0.5 + 0.04;
+      tick.position.set(Math.sin(rad) * rPos, 0.025, Math.cos(rad) * rPos);
+      tick.rotation.y = rad;
+      landingPadGroup.add(tick);
+    }
+
+    // Dynamic Proximity Alignment Ring under Drone
+    const dropLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 12, 0)
+    ]);
+    const dropLineMat = new THREE.LineDashedMaterial({
+      color: 0x1be7ff,
+      dashSize: 0.5,
+      gapSize: 0.35,
+      transparent: true,
+      opacity: 0.65
+    });
+    const dropLine = new THREE.Line(dropLineGeo, dropLineMat);
+    scene.add(dropLine);
+
+    const shadowGeo = new THREE.RingGeometry(0.42, 1.18, 24);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x00ff9d,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.45
+    });
+    const groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    groundShadow.rotation.x = -Math.PI / 2;
+    groundShadow.position.y = 0.035;
+    scene.add(groundShadow);
+
+    /* =========================================================================
+       1B. VOLUMETRIC 3D WIND STREAMLINES & FORCE VECTOR ARROWS
+       ========================================================================= */
+    const STREAM_COUNT = 85;
+    const windStreaks = [];
+    const streakGroup = new THREE.Group();
+    scene.add(streakGroup);
+
+    const streakGeo = new THREE.BoxGeometry(0.05, 0.05, 1.0);
+    for (let i = 0; i < STREAM_COUNT; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x1be7ff,
+        transparent: true,
+        opacity: 0.45
+      });
+      const mesh = new THREE.Mesh(streakGeo, mat);
+      mesh.position.set(
+        (Math.random() - 0.5) * 65,
+        1.2 + Math.random() * 24,
+        (Math.random() - 0.5) * 65
+      );
+      streakGroup.add(mesh);
+      windStreaks.push({
+        mesh,
+        mat,
+        speedFactor: 0.75 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // 3D Force Vector Arrows attached at Drone Center of Mass
+    const windForceArrow = new THREE.ArrowHelper(
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 12, 0),
+      2.5,
+      0xffb800,
+      0.55,
+      0.32
+    );
+    scene.add(windForceArrow);
+
+    const thrustCompArrow = new THREE.ArrowHelper(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 12, 0),
+      2.8,
+      0x1be7ff,
+      0.55,
+      0.32
+    );
+    scene.add(thrustCompArrow);
+
+    const netDriftArrow = new THREE.ArrowHelper(
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 12, 0),
+      1.8,
+      0xff47b6,
+      0.48,
+      0.28
+    );
+    scene.add(netDriftArrow);
+
+    /* =========================================================================
+       2. DETAILED 6-ROTOR HEXACOPTER ASSEMBLY (MODULAR FOR BREAKUP PHYSICS)
+       ========================================================================= */
+    const droneRoot = new THREE.Group();
+    scene.add(droneRoot);
+
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: 0x142230,
+      metalness: 0.75,
+      roughness: 0.28
+    });
+    const cyanWireMat = new THREE.MeshBasicMaterial({ color: 0x1be7ff });
+    const magentaWireMat = new THREE.MeshBasicMaterial({ color: 0xff47b6 });
+
+    // Central Flight Controller Hub
+    const hubGroup = new THREE.Group();
+    const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.28, 6), chassisMat);
+    const hubTopDome = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 0.14, 6), cyanWireMat);
+    hubTopDome.position.y = 0.2;
+
+    // Forward Heading Pointer Arrow
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 4), magentaWireMat);
+    noseCone.rotation.x = -Math.PI / 2;
+    noseCone.position.set(0, 0.08, -0.92);
+
+    // Landing Skids
+    const skidMat = new THREE.MeshStandardMaterial({ color: 0x263b4d, metalness: 0.6, roughness: 0.4 });
+    const skidLeft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.4), skidMat);
+    skidLeft.position.set(-0.55, -0.42, 0);
+    const skidRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.4), skidMat);
+    skidRight.position.set(0.55, -0.42, 0);
+
+    hubGroup.add(hubBody, hubTopDome, noseCone, skidLeft, skidRight);
+    droneRoot.add(hubGroup);
+
+    // Build 6 Arms + Motors + Spinning Rotors
+    const armAssemblies = [];
+    const propMeshes = [];
+    const motorLedMeshes = [];
+    const armAngles = [150, 90, 30, 330, 270, 210]; // M1-M3 Right (+X), M4-M6 Left (-X); 150° & 210° face -Z forward
+
+    armAngles.forEach((deg, idx) => {
+      const rad = (deg * Math.PI) / 180;
+      const armGroup = new THREE.Group();
+
+      // Aluminum Boom Arm
+      const armLength = 1.45;
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, armLength), chassisMat);
+      boom.position.set(Math.sin(rad) * (armLength * 0.5), 0, Math.cos(rad) * (armLength * 0.5));
+      boom.rotation.y = rad;
+      armGroup.add(boom);
+
+      // Motor Bell Housing at Tip
+      const tipX = Math.sin(rad) * armLength;
+      const tipZ = Math.cos(rad) * armLength;
+      const motorBell = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.22, 12), chassisMat);
+      motorBell.position.set(tipX, 0.08, tipZ);
+      armGroup.add(motorBell);
+
+      // Motor Status LED Ring (Front 2 arms facing -Z are magenta for orientation, others cyan)
+      const isFront = deg === 150 || deg === 210;
+      const ledMat = new THREE.MeshBasicMaterial({ color: isFront ? 0xff47b6 : 0x1be7ff });
+      const ledRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 8, 16), ledMat);
+      ledRing.rotation.x = Math.PI / 2;
+      ledRing.position.set(tipX, 0.02, tipZ);
+      armGroup.add(ledRing);
+      motorLedMeshes.push(ledMat);
+
+      // Propeller Blade + Blur Disc
+      const propGroup = new THREE.Group();
+      propGroup.position.set(tipX, 0.23, tipZ);
+
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.015, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0xeafcff })
+      );
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.49, 20),
+        new THREE.MeshBasicMaterial({
+          color: isFront ? 0xff47b6 : 0x1be7ff,
+          transparent: true,
+          opacity: 0.16,
+          side: THREE.DoubleSide
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      propGroup.add(blade, disc);
+      armGroup.add(propGroup);
+
+      droneRoot.add(armGroup);
+      armAssemblies.push({
+        group: armGroup,
+        angleRad: rad,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3()
+      });
+      propMeshes.push({ group: propGroup, discMat: disc.material, dir: idx % 2 === 0 ? 1 : -1 });
+    });
+
+    /* =========================================================================
+       3. SPARK & DEBRIS PARTICLE SYSTEM (3D)
+       ========================================================================= */
+    const sparkParticles = [];
+    const sparkGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+
+    function spawnExplosionSparks(originPos, count = 45) {
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: Math.random() > 0.35 ? 0xff47b6 : 0x1be7ff
+        });
+        const mesh = new THREE.Mesh(sparkGeo, mat);
+        mesh.position.copy(originPos);
+        scene.add(mesh);
+
+        const speed = 3 + Math.random() * 11;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.65;
+
+        sparkParticles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            Math.sin(phi) * Math.cos(theta) * speed,
+            Math.cos(phi) * speed + 2,
+            Math.sin(phi) * Math.sin(theta) * speed
+          ),
+          life: 1.0 + Math.random() * 0.9
+        });
+      }
+    }
+
+    /* =========================================================================
+       4. REAL-TIME FLIGHT PHYSICS & BATTERY TELEMETRY STATE
+       ========================================================================= */
+    const GRAVITY = 9.81;
+    const DRONE_MASS = 1.60; // kg
+
+    const sim = {
+      pos: new THREE.Vector3(0, 0.45, 0),
+      vel: new THREE.Vector3(0, 0, 0),
+      rot: new THREE.Euler(0, 0, 0, 'YXZ'), // yaw, pitch, roll
+      angVel: new THREE.Vector3(0, 0, 0),
+      padPos: new THREE.Vector3(0, 0, 0),
+
+      batteryPct: 100.0,
+      voltage: 12.60,
+      currentDraw: 1.2,
+      motorRpms: [0, 0, 0, 0, 0, 0],
+      motorHealth: [1, 1, 1, 1, 1, 1], // Asymmetric spool-down multipliers when voltage sags
+
+      mode: 'auto', // 'auto' | 'manual' | 'gust'
+      targetAlt: 12.0,
+      drainMultiplier: 3,
+      windSpeed: 2.5,
+      windDirDeg: 45,
+      gustImpulse: 0,
+      peakWindObserved: 2.5,
+      activeWindSpeed: 2.5,
+      aeroDragNewtons: 0,
+
+      state: 'LANDED', // 'LANDED' | 'TAKING_OFF' | 'FLYING' | 'LANDING' | 'FAILING' | 'CRASHED'
+      spoolProgress: 0,
+      impactVel: 0,
+      waypointTimer: 0
+    };
+
+    // Keyboard Input Tracking for Manual Mode & Takeoff/Landing Shortcuts
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'KeyT') commandTakeoff();
+      if (e.code === 'KeyL') commandLand();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    // Camera Orbit Controls (Orbit -> Chase -> Top-Down Pad View)
+    let camMode = 'orbit'; // 'orbit' | 'chase' | 'top'
+    let camYaw = 0.0;
+    let camPitch = 0.36;
+    let camDist = 13.5;
+    let isDragging = false;
+    let prevMouse = { x: 0, y: 0 };
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      prevMouse = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - prevMouse.x;
+      const dy = e.clientY - prevMouse.y;
+      camYaw -= dx * 0.007;
+      camPitch = Math.max(0.08, Math.min(1.35, camPitch + dy * 0.007));
+      prevMouse = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('wheel', (e) => {
+      camDist = Math.max(5.5, Math.min(34, camDist + e.deltaY * 0.01));
+    });
+
+    function cycleCamera() {
+      if (camMode === 'orbit') camMode = 'chase';
+      else if (camMode === 'chase') camMode = 'top';
+      else camMode = 'orbit';
+      const label = camMode === 'top' ? 'TOP PAD' : camMode.toUpperCase();
+      document.getElementById('btnCamToggle').textContent = `CAM: ${label}`;
+    }
+
+    /* =========================================================================
+       5. RETRO HUD AUDIO SYNTHESIZER (ALARMS & CRASH IMPACT)
+       ========================================================================= */
+    let audioOn = false;
+    let audioCtx = null;
+    let lastBeepTime = 0;
+
+    function toggleAudio() {
+      audioOn = !audioOn;
+      document.getElementById('btnAudio').textContent = `SFX: ${audioOn ? 'ON' : 'OFF'}`;
+      if (audioOn && !audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+    }
+
+    function playTone(freq, duration = 0.09, type = 'square', gainVal = 0.04) {
+      if (!audioOn || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playCrashNoise() {
+      if (!audioOn || !audioCtx) return;
+      try {
+        const bufferSize = audioCtx.sampleRate * 0.45;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.12));
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        noise.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start();
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+       6. UI CONTROLS & RESET HANDLERS
+       ========================================================================= */
+    // Build 6 Motor RPM HUD Bars
+    const motorBarsContainer = document.getElementById('motorBars');
+    for (let i = 0; i < 6; i++) {
+      motorBarsContainer.innerHTML += `
+        <div class="motor-row">
+          <span style="width:24px;color:var(--cyan);">M${i + 1}</span>
+          <div class="motor-track"><div class="motor-fill" id="mBar${i}"></div></div>
+          <span id="mVal${i}" style="width:48px;text-align:right;">6800</span>
+        </div>
+      `;
+    }
+
+    function setFlightMode(mode) {
+      sim.mode = mode;
+      ['modeAuto', 'modeManual', 'modeGust'].forEach(id => document.getElementById(id).classList.remove('active'));
+      if (mode === 'auto') document.getElementById('modeAuto').classList.add('active');
+      if (mode === 'manual') document.getElementById('modeManual').classList.add('active');
+      if (mode === 'gust') {
+        document.getElementById('modeGust').classList.add('active');
+        document.getElementById('sliderWind').value = 8.5;
+        onSliderChange();
+        triggerSuddenGust();
+      }
+      document.getElementById('manualHint').style.display = mode === 'manual' ? 'block' : 'none';
+    }
+
+    function getCardinalLabel(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      return dirs[Math.round(((deg % 360) / 45)) % 8];
+    }
+
+    function onSliderChange() {
+      sim.targetAlt = parseFloat(document.getElementById('sliderTargetAlt').value);
+      sim.drainMultiplier = parseInt(document.getElementById('sliderDrain').value, 10);
+      sim.windSpeed = parseFloat(document.getElementById('sliderWind').value);
+      sim.windDirDeg = parseInt(document.getElementById('sliderWindDir').value, 10);
+
+      document.getElementById('lblTargetAlt').textContent = sim.targetAlt.toFixed(1) + ' m';
+      document.getElementById('lblDrainRate').textContent = sim.drainMultiplier + 'x FAST';
+      document.getElementById('lblWind').textContent = sim.windSpeed.toFixed(1) + ' m/s';
+      document.getElementById('lblWindDir').textContent =
+        String(sim.windDirDeg).padStart(3, '0') + '° ' + getCardinalLabel(sim.windDirDeg);
+    }
+
+    function triggerSuddenGust() {
+      sim.gustImpulse = 11.5;
+      playTone(320, 0.18, 'sawtooth', 0.06);
+    }
+
+    function forceLowBattery() {
+      if (sim.state === 'CRASHED' || sim.state === 'LANDED') {
+        repairAndReset();
+        commandTakeoff();
+      }
+      sim.batteryPct = 12.0;
+      sim.drainMultiplier = Math.max(sim.drainMultiplier, 6);
+      document.getElementById('sliderDrain').value = sim.drainMultiplier;
+      onSliderChange();
+    }
+
+    function commandTakeoff() {
+      if (sim.state === 'CRASHED') {
+        repairAndReset();
+      }
+      if (sim.batteryPct <= 5.0 || sim.voltage <= 9.5) {
+        playTone(260, 0.2, 'sawtooth', 0.06);
+        return;
+      }
+      if (sim.state === 'LANDED' || sim.state === 'LANDING') {
+        document.getElementById('crashModal').classList.remove('visible');
+        document.body.classList.remove('alert-state');
+        sim.state = 'TAKING_OFF';
+        sim.spoolProgress = sim.pos.y > 0.6 ? 1.0 : 0.0;
+        playTone(580, 0.16, 'square', 0.05);
+      }
+    }
+
+    function commandLand() {
+      if (sim.state === 'FLYING' || sim.state === 'TAKING_OFF') {
+        sim.state = 'LANDING';
+        playTone(440, 0.16, 'square', 0.05);
+      }
+    }
+
+    function randomizeTargetPad() {
+      const presets = [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(9.5, 0, -8.5),
+        new THREE.Vector3(-10.5, 0, -7.0),
+        new THREE.Vector3(8.5, 0, 9.0),
+        new THREE.Vector3(-9.0, 0, 8.5)
+      ];
+      let nextPad = presets[Math.floor(Math.random() * presets.length)];
+      if (nextPad.distanceTo(sim.padPos) < 1.0) {
+        nextPad = presets[(presets.indexOf(nextPad) + 1) % presets.length];
+      }
+      sim.padPos.copy(nextPad);
+      landingPadGroup.position.copy(sim.padPos);
+      playTone(680, 0.1, 'square', 0.04);
+    }
+
+    function evaluateTouchdown(downSpeed, tiltDeg, isBatteryFailure) {
+      const padOffset = Math.hypot(sim.pos.x - sim.padPos.x, sim.pos.z - sim.padPos.z);
+      const insideCircle = padOffset <= PAD_RADIUS;
+      const isBullseye = padOffset <= BULLSEYE_RADIUS;
+      const isCrashImpact = isBatteryFailure || downSpeed >= 4.5 || tiltDeg > 28;
+
+      let passed = false;
+      let kickerText = '⚠ MISSION FAILED // LANDING EVALUATION';
+      let titleText = 'LANDING TASK FAILED';
+      let reasonText = '';
+
+      if (isBatteryFailure) {
+        passed = false;
+        kickerText = '⚠ CRITICAL FAILURE // BATTERY DEPLETED';
+        titleText = 'CRITICAL FAILURE — FRAME BROKEN';
+        reasonText = `3S LiPo battery depleted mid-flight (${sim.voltage.toFixed(2)}V); uncontrolled freefall at ${downSpeed.toFixed(1)} m/s caused structural frame breakup.`;
+      } else if (isCrashImpact) {
+        passed = false;
+        kickerText = '⚠ CRITICAL IMPACT // FRAME DAMAGED';
+        titleText = 'STRUCTURAL CRASH ON LANDING';
+        reasonText = `Excessive touchdown impact speed (${downSpeed.toFixed(1)} m/s) or severe airframe angle (${tiltDeg.toFixed(1)}°) shattered the landing gear and arms.`;
+      } else if (tiltDeg > 18) {
+        passed = false;
+        kickerText = '⚠ MISSION FAILED // UNSTABLE ATTITUDE';
+        titleText = 'UNSTABLE TOUCHDOWN — TIP-OVER';
+        reasonText = `Excessive roll/pitch tilt (${tiltDeg.toFixed(1)}° > 18° limit) caused the hexacopter to tip over upon ground contact.`;
+      } else if (insideCircle && downSpeed >= 1.8) {
+        passed = false;
+        kickerText = '⚠ MISSION FAILED // EXCESSIVE DESCENT RATE';
+        titleText = 'HARD LANDING IN CIRCLE';
+        reasonText = `Touchdown occurred inside the target circle (${padOffset.toFixed(2)}m from center), but vertical descent speed was too high (${downSpeed.toFixed(1)} m/s vs. 1.8 m/s max).`;
+      } else if (!insideCircle && downSpeed >= 1.8) {
+        passed = false;
+        kickerText = '⚠ MISSION FAILED // OFF-TARGET & HARD';
+        titleText = 'OFF-TARGET HARD LANDING';
+        reasonText = `Missed the target landing circle by ${(padOffset - PAD_RADIUS).toFixed(2)}m (${padOffset.toFixed(2)}m from center) AND exceeded safe touchdown speed (${downSpeed.toFixed(1)} m/s).`;
+      } else if (!insideCircle) {
+        passed = false;
+        kickerText = '⚠ MISSION FAILED // MISSED TARGET ZONE';
+        titleText = 'LANDED SAFE — OUTSIDE CIRCLE';
+        reasonText = `Drone landed safely without damage (${downSpeed.toFixed(1)} m/s, ${tiltDeg.toFixed(1)}° tilt), but missed the target landing circle (${padOffset.toFixed(2)}m off-center; radius is ${PAD_RADIUS.toFixed(1)}m).`;
+      } else if (isBullseye && downSpeed < 1.2 && tiltDeg < 10) {
+        passed = true;
+        kickerText = '★ MISSION SUCCESS // BULLSEYE PRECISION';
+        titleText = 'BULLSEYE PRECISION LANDING';
+        reasonText = `Touched down dead-center inside the target circle (${padOffset.toFixed(2)}m offset) with smooth vertical control (${downSpeed.toFixed(1)} m/s) and level attitude (${tiltDeg.toFixed(1)}°).`;
+      } else {
+        passed = true;
+        kickerText = '✓ MISSION SUCCESS // TARGET ACQUIRED';
+        titleText = 'PRECISION CIRCLE LANDING SUCCESS';
+        reasonText = `Landed safely inside the target landing circle (${padOffset.toFixed(2)}m from center) within safe velocity (${downSpeed.toFixed(1)} m/s) and tilt limits (${tiltDeg.toFixed(1)}°).`;
+      }
+
+      // Populate Mission Evaluation Modal
+      const card = document.getElementById('missionResultCard');
+      const kickerEl = document.getElementById('missionModalKicker');
+      card.classList.toggle('mission-pass', passed);
+      kickerEl.style.color = passed ? 'var(--emerald)' : 'var(--magenta)';
+      kickerEl.textContent = kickerText;
+      document.getElementById('missionModalTitle').textContent = titleText;
+      document.getElementById('missionModalReason').textContent = reasonText;
+
+      const metricEls = ['crashPadOffset', 'crashImpactVel', 'crashTiltDeg', 'crashFinalVolt'];
+      metricEls.forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.toggle('magenta', !passed);
+        el.style.color = passed ? 'var(--emerald)' : '';
+      });
+
+      document.getElementById('crashPadOffset').textContent = padOffset.toFixed(2) + ' m';
+      document.getElementById('crashImpactVel').textContent = downSpeed.toFixed(1) + ' m/s';
+      document.getElementById('crashTiltDeg').textContent = tiltDeg.toFixed(1) + '°';
+      document.getElementById('crashFinalVolt').textContent = `${Math.round(sim.batteryPct)}% (${sim.voltage.toFixed(2)}V)`;
+      const modalEl = document.getElementById('crashModal');
+      modalEl.style.display = 'flex';
+      modalEl.classList.add('visible');
+
+      if (passed) {
+        playTone(660, 0.12, 'square', 0.05);
+        setTimeout(() => playTone(880, 0.22, 'square', 0.05), 110);
+      } else if (!isCrashImpact) {
+        playTone(300, 0.25, 'sawtooth', 0.05);
+      }
+      return isCrashImpact;
+    }
+
+    function repairAndReset() {
+      sim.pos.set(sim.padPos.x, 0.45, sim.padPos.z);
+      sim.vel.set(0, 0, 0);
+      sim.rot.set(0, 0, 0);
+      sim.angVel.set(0, 0, 0);
+
+      sim.batteryPct = 100.0;
+      sim.voltage = 12.60;
+      sim.currentDraw = 1.2;
+      sim.motorRpms = [0, 0, 0, 0, 0, 0];
+      sim.motorHealth = [1, 1, 1, 1, 1, 1];
+      sim.state = 'LANDED';
+      sim.spoolProgress = 0;
+      sim.impactVel = 0;
+      sim.gustImpulse = 0;
+      sim.peakWindObserved = sim.windSpeed;
+
+      // Reattach broken arms & reset LED colors
+      hubGroup.position.set(0, 0, 0);
+      hubGroup.rotation.set(0, 0, 0);
+      armAssemblies.forEach((arm, idx) => {
+        arm.group.position.set(0, 0, 0);
+        arm.group.rotation.set(0, 0, 0);
+        arm.vel.set(0, 0, 0);
+        arm.angVel.set(0, 0, 0);
+        const deg = armAngles[idx];
+        const isFront = deg === 150 || deg === 210;
+        motorLedMeshes[idx].color.setHex(isFront ? 0xff47b6 : 0x1be7ff);
+      });
+
+      document.body.classList.remove('alert-state');
+      const modalEl = document.getElementById('crashModal');
+      modalEl.classList.remove('visible');
+      modalEl.style.display = 'none';
+      document.getElementById('footerFrameStatus').textContent = 'INTACT (AL-6061)';
+      document.getElementById('footerFrameStatus').style.color = 'var(--cyan)';
+    }
+
+    /* =========================================================================
+       7. PHYSICS INTEGRATION STEP (DT)
+       ========================================================================= */
+    function stepPhysics(dt, elapsed) {
+      // Update 3D explosion sparks
+      for (let i = sparkParticles.length - 1; i >= 0; i--) {
+        const sp = sparkParticles[i];
+        sp.life -= dt;
+        sp.vel.y -= GRAVITY * dt;
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        if (sp.mesh.position.y < 0.05) {
+          sp.mesh.position.y = 0.05;
+          sp.vel.y *= -0.45;
+        }
+        if (sp.life <= 0) {
+          scene.remove(sp.mesh);
+          sparkParticles.splice(i, 1);
+        }
+      }
+
+      // If CRASHED, animate scattered broken arms settling on ground and halt flight physics
+      if (sim.state === 'CRASHED') {
+        armAssemblies.forEach((arm) => {
+          arm.vel.y -= GRAVITY * dt;
+          arm.group.position.addScaledVector(arm.vel, dt);
+          arm.group.rotation.x += arm.angVel.x * dt;
+          arm.group.rotation.y += arm.angVel.y * dt;
+          arm.group.rotation.z += arm.angVel.z * dt;
+
+          if (arm.group.position.y < -0.35) {
+            arm.group.position.y = -0.35;
+            arm.vel.y *= -0.25;
+            arm.vel.x *= 0.82;
+            arm.vel.z *= 0.82;
+            arm.angVel.multiplyScalar(0.8);
+          }
+        });
+        return;
+      }
+
+      // If LANDED & Idle on Ground, keep rotors stopped and update ambient wind telemetry
+      if (sim.state === 'LANDED') {
+        sim.vel.set(0, 0, 0);
+        sim.rot.x = THREE.MathUtils.lerp(sim.rot.x, 0, 8 * dt);
+        sim.rot.z = THREE.MathUtils.lerp(sim.rot.z, 0, 8 * dt);
+        sim.motorRpms = [0, 0, 0, 0, 0, 0];
+        sim.currentDraw = 1.1;
+
+        sim.gustImpulse = Math.max(0, sim.gustImpulse - 4.2 * dt);
+        const turbulence = sim.windSpeed > 0 ? Math.sin(elapsed * 2.4) * (sim.windSpeed * 0.22) : 0;
+        sim.activeWindSpeed = Math.max(0, sim.windSpeed + turbulence + sim.gustImpulse);
+        sim.aeroDragNewtons = 0.16 * sim.activeWindSpeed * sim.activeWindSpeed;
+
+        windForceArrow.visible = false;
+        thrustCompArrow.visible = false;
+        netDriftArrow.visible = false;
+        propMeshes.forEach(p => { p.discMat.opacity = 0.0; });
+        return;
+      }
+
+      // Smooth rotor spool-up phase during TAKEOFF before liftoff
+      if (sim.state === 'TAKING_OFF' && sim.spoolProgress < 1.0) {
+        sim.spoolProgress = Math.min(1.0, sim.spoolProgress + dt * 1.15);
+        const spoolRpm = Math.round(6900 * sim.spoolProgress);
+        sim.motorRpms = [spoolRpm, spoolRpm, spoolRpm, spoolRpm, spoolRpm, spoolRpm];
+        sim.currentDraw = 1.5 + 16.5 * sim.spoolProgress;
+        propMeshes.forEach((p, idx) => {
+          p.group.rotation.y += (spoolRpm / 60) * 0.14 * p.dir;
+          p.discMat.opacity = THREE.MathUtils.clamp((spoolRpm / 9500) * 0.28, 0.0, 0.28);
+        });
+        if (sim.spoolProgress >= 1.0) {
+          sim.state = 'FLYING';
+          sim.vel.y = 1.6;
+        }
+        return;
+      }
+
+      // 1. Battery Discharge & 3S LiPo Voltage Sag Curve
+      const throttleLoad = (sim.mode === 'gust' || sim.gustImpulse > 2) ? 1.35 : 1.0;
+      const drainPerSec = 0.45 * sim.drainMultiplier * throttleLoad;
+      sim.batteryPct = Math.max(0, sim.batteryPct - drainPerSec * dt);
+
+      // 3S LiPo curve: 12.6V full -> steep knee drop below 15% -> 9.0V empty
+      const socNorm = sim.batteryPct / 100;
+      const kneeDrop = sim.batteryPct < 18 ? (18 - sim.batteryPct) * 0.045 : 0;
+      sim.voltage = Math.max(9.0, 9.4 + 3.2 * Math.pow(socNorm, 0.75) - kneeDrop);
+
+      // 2. Compute Instantaneous Wind Vector (Base Wind + Turbulence + Sudden Gust)
+      sim.gustImpulse = Math.max(0, sim.gustImpulse - 4.2 * dt);
+      const turbulence = sim.windSpeed > 0 ? Math.sin(elapsed * 2.4) * (sim.windSpeed * 0.22) : 0;
+      const instantWindSpeed = Math.max(0, sim.windSpeed + turbulence + sim.gustImpulse);
+      sim.activeWindSpeed = instantWindSpeed;
+      if (instantWindSpeed > sim.peakWindObserved) {
+        sim.peakWindObserved = instantWindSpeed;
+      }
+
+      const windRad = THREE.MathUtils.degToRad(sim.windDirDeg);
+      const windDirVec = new THREE.Vector3(Math.sin(windRad), 0, Math.cos(windRad)).normalize();
+      const windVelVec = windDirVec.clone().multiplyScalar(instantWindSpeed);
+
+      // Relative airspeed & aerodynamic drag force F_wind = 0.5 * rho * Cd * A * v_rel^2
+      const relAirVec = windVelVec.clone().sub(new THREE.Vector3(sim.vel.x, 0, sim.vel.z));
+      const relSpeed = relAirVec.length();
+      const aeroCoeff = 0.16; // 0.5 * 1.225 * Cd * A
+      const aeroForceMag = aeroCoeff * relSpeed * relSpeed;
+      const windForceVec = relSpeed > 0.01
+        ? relAirVec.clone().normalize().multiplyScalar(aeroForceMag)
+        : new THREE.Vector3();
+      sim.aeroDragNewtons = aeroForceMag;
+
+      // 3. Guidance & Attitude Setpoints (PID leans INTO the wind to fight drift)
+      // In Three.js (+X right, +Y up, -Z forward):
+      //   rot.z > 0 dips left (-X) down -> thrust tilts toward -X (moves LEFT)
+      //   rot.z < 0 dips right (+X) down -> thrust tilts toward +X (moves RIGHT)
+      //   rot.x < 0 dips nose (-Z) down -> thrust tilts toward -Z (moves FORWARD)
+      //   rot.x > 0 dips tail (+Z) down -> thrust tilts toward +Z (moves BACKWARD)
+      let desiredPitch = 0;
+      let desiredRoll = 0;
+      let desiredYawRate = 0;
+      let desiredVz = 0;
+
+      // Feedforward tilt needed to counteract wind force:
+      // Wind blowing +X (right) requires banking left (rot.z > 0) to push back toward -X
+      const windCompRoll = THREE.MathUtils.clamp(Math.atan2(windForceVec.x, DRONE_MASS * GRAVITY), -0.42, 0.42);
+      const windCompPitch = THREE.MathUtils.clamp(-Math.atan2(windForceVec.z, DRONE_MASS * GRAVITY), -0.42, 0.42);
+
+      if (sim.state === 'LANDING') {
+        // Controlled descent toward ground; in Auto/Gust mode guides toward Target Circle center, in Manual mode pilot steers horizontally
+        if (sim.mode === 'manual') {
+          const maxTilt = 0.42;
+          if (keys['KeyW'] || keys['ArrowUp']) desiredPitch = -maxTilt;
+          if (keys['KeyS'] || keys['ArrowDown']) desiredPitch = maxTilt;
+          if (keys['KeyA'] || keys['ArrowLeft']) desiredRoll = maxTilt;
+          if (keys['KeyD'] || keys['ArrowRight']) desiredRoll = -maxTilt;
+          if (keys['KeyQ']) desiredYawRate = 1.2;
+          if (keys['KeyE']) desiredYawRate = -1.2;
+        } else {
+          const errX = sim.padPos.x - sim.pos.x;
+          const errZ = sim.padPos.z - sim.pos.z;
+          desiredRoll = THREE.MathUtils.clamp(-errX * 0.075 + sim.vel.x * 0.065 + windCompRoll * 0.9, -0.45, 0.45);
+          desiredPitch = THREE.MathUtils.clamp(errZ * 0.075 - sim.vel.z * 0.065 + windCompPitch * 0.9, -0.45, 0.45);
+        }
+        // Smooth flared descent speed: faster high up, gentle 0.95 m/s touchdown near ground
+        const altAboveGround = Math.max(0, sim.pos.y - 0.45);
+        desiredVz = altAboveGround > 2.5 ? -2.2 : -0.95;
+      } else if (sim.mode === 'auto' || sim.mode === 'gust' || sim.state === 'TAKING_OFF') {
+        if (sim.state === 'TAKING_OFF' && sim.pos.y >= sim.targetAlt - 0.35) {
+          sim.state = 'FLYING';
+        }
+        sim.waypointTimer += dt * (sim.mode === 'gust' ? 0.55 : 0.72);
+        const wpX = (sim.mode === 'gust' || sim.state === 'TAKING_OFF') ? sim.padPos.x : Math.sin(sim.waypointTimer) * 6.5;
+        const wpZ = (sim.mode === 'gust' || sim.state === 'TAKING_OFF') ? sim.padPos.z : Math.cos(sim.waypointTimer * 0.7) * 6.5;
+
+        const errX = wpX - sim.pos.x;
+        const errZ = wpZ - sim.pos.z;
+
+        // Position hold + wind compensation lean (errX < 0 -> move left -> rot.z > 0)
+        desiredRoll = THREE.MathUtils.clamp(-errX * 0.065 + sim.vel.x * 0.055 + windCompRoll * 0.85, -0.48, 0.48);
+        desiredPitch = THREE.MathUtils.clamp(errZ * 0.065 - sim.vel.z * 0.055 + windCompPitch * 0.85, -0.48, 0.48);
+        desiredYawRate = 0.0;
+
+        const altErr = sim.targetAlt - sim.pos.y;
+        desiredVz = THREE.MathUtils.clamp(altErr * 1.6, -4.5, 5.5);
+      } else if (sim.mode === 'manual') {
+        const maxTilt = 0.45;
+        // Forward (-Z) = negative X pitch; Backward (+Z) = positive X pitch
+        if (keys['KeyW'] || keys['ArrowUp']) desiredPitch = -maxTilt;
+        if (keys['KeyS'] || keys['ArrowDown']) desiredPitch = maxTilt;
+        // Left (-X) = positive Z roll; Right (+X) = negative Z roll
+        if (keys['KeyA'] || keys['ArrowLeft']) desiredRoll = maxTilt;
+        if (keys['KeyD'] || keys['ArrowRight']) desiredRoll = -maxTilt;
+        if (keys['KeyQ']) desiredYawRate = 1.2;
+        if (keys['KeyE']) desiredYawRate = -1.2;
+
+        if (keys['Space']) desiredVz = 4.5;
+        else if (keys['ShiftLeft'] || keys['ShiftRight']) desiredVz = -4.0;
+        else desiredVz = 0;
+      }
+
+      // 4. Voltage Sag & Motor Cutoff Failure Mechanics
+      const voltageRatio = THREE.MathUtils.clamp((sim.voltage - 9.0) / 2.4, 0, 1.15);
+      const maxAvailableTwr = 2.05 * Math.pow(voltageRatio, 1.45);
+      const isLandingPhase = sim.state === 'LANDING';
+
+      if (sim.batteryPct <= 0.1 || sim.voltage <= 9.35) {
+        sim.state = 'FAILING';
+        sim.motorHealth = [0.05, 0.0, 0.12, 0.0, 0.08, 0.0];
+      } else if (sim.batteryPct < 14) {
+        sim.state = 'FAILING';
+        const sagFactor = sim.batteryPct / 14;
+        sim.motorHealth = [
+          0.55 + 0.45 * sagFactor,
+          0.35 + 0.65 * sagFactor,
+          0.25 + 0.75 * sagFactor,
+          0.60 + 0.40 * sagFactor,
+          0.70 + 0.30 * sagFactor,
+          0.50 + 0.50 * sagFactor
+        ];
+      } else {
+        if (!isLandingPhase && sim.state !== 'TAKING_OFF') {
+          sim.state = 'FLYING';
+        }
+        sim.motorHealth = [1, 1, 1, 1, 1, 1];
+      }
+
+      // 5. Attitude & Aerodynamic Gust Buffeting
+      if (sim.state === 'FAILING') {
+        const asymmetry = (1 - sim.motorHealth[2]);
+        sim.angVel.z += (2.8 * asymmetry + Math.sin(elapsed * 9) * 0.8) * dt;
+        sim.angVel.x += (1.9 * asymmetry + Math.cos(elapsed * 7) * 0.7) * dt;
+        sim.angVel.y += 1.6 * dt;
+
+        sim.rot.x += sim.angVel.x * dt;
+        sim.rot.y += sim.angVel.y * dt;
+        sim.rot.z += sim.angVel.z * dt;
+      } else {
+        // Sudden gusts impart transient roll/pitch kick before PID stabilizes
+        const gustKickRoll = -windForceVec.x * 0.018 * (sim.gustImpulse > 1 ? 1.8 : 0.6);
+        const gustKickPitch = windForceVec.z * 0.018 * (sim.gustImpulse > 1 ? 1.8 : 0.6);
+
+        sim.rot.x = THREE.MathUtils.lerp(sim.rot.x, desiredPitch + gustKickPitch, 5.2 * dt);
+        sim.rot.z = THREE.MathUtils.lerp(sim.rot.z, desiredRoll + gustKickRoll, 5.2 * dt);
+        sim.rot.y += desiredYawRate * dt;
+      }
+
+      // 6. Thrust, Gravity (9.81 m/s²), Wind Force & Vertical Damping Integration
+      const requiredVerticalAcc = GRAVITY + (desiredVz - sim.vel.y) * 3.2;
+      const cosTilt = Math.max(0.15, Math.cos(sim.rot.x) * Math.cos(sim.rot.z));
+      const commandedTwr = THREE.MathUtils.clamp(requiredVerticalAcc / (GRAVITY * cosTilt), 0, 2.1);
+
+      const avgMotorHealth = sim.motorHealth.reduce((a, b) => a + b, 0) / 6;
+      const actualTwr = Math.min(commandedTwr, maxAvailableTwr) * avgMotorHealth;
+
+      const thrustMag = actualTwr * DRONE_MASS * GRAVITY;
+      const thrustVec = new THREE.Vector3(0, 1, 0).applyEuler(sim.rot).multiplyScalar(thrustMag);
+      const gravityVec = new THREE.Vector3(0, -DRONE_MASS * GRAVITY, 0);
+      const aeroDragHoriz = new THREE.Vector3(-sim.vel.x * 0.55, 0, -sim.vel.z * 0.55);
+      const vertDragVec = new THREE.Vector3(0, -sim.vel.y * 0.75, 0);
+
+      const netForce = new THREE.Vector3()
+        .add(thrustVec)
+        .add(gravityVec)
+        .add(windForceVec)
+        .add(aeroDragHoriz)
+        .add(vertDragVec);
+
+      const accel = netForce.divideScalar(DRONE_MASS);
+      sim.vel.addScaledVector(accel, dt);
+      sim.pos.addScaledVector(sim.vel, dt);
+
+      // Keep within arena bounds
+      sim.pos.x = THREE.MathUtils.clamp(sim.pos.x, -38, 38);
+      sim.pos.z = THREE.MathUtils.clamp(sim.pos.z, -38, 38);
+
+      // Update 3D Force Vector Arrows on Drone
+      const isStrongGust = instantWindSpeed > 7.5 || sim.gustImpulse > 1.5;
+      if (aeroForceMag > 0.08 && sim.state !== 'CRASHED') {
+        windForceArrow.visible = true;
+        windForceArrow.position.copy(sim.pos);
+        windForceArrow.setDirection(windForceVec.clone().normalize());
+        const wfLen = THREE.MathUtils.clamp(1.2 + aeroForceMag * 0.24, 1.2, 5.5);
+        windForceArrow.setLength(wfLen, 0.55, 0.32);
+        windForceArrow.setColor(isStrongGust ? 0xff47b6 : 0xffb800);
+      } else {
+        windForceArrow.visible = false;
+      }
+
+      if (sim.state !== 'CRASHED' && thrustMag > 0.5) {
+        thrustCompArrow.visible = true;
+        thrustCompArrow.position.copy(sim.pos);
+        thrustCompArrow.setDirection(thrustVec.clone().normalize());
+        thrustCompArrow.setLength(THREE.MathUtils.clamp(1.6 + actualTwr * 1.1, 1.5, 4.2), 0.5, 0.28);
+      } else {
+        thrustCompArrow.visible = false;
+      }
+
+      const horizSpeed = Math.hypot(sim.vel.x, sim.vel.z);
+      if (horizSpeed > 0.25 && sim.state !== 'CRASHED') {
+        netDriftArrow.visible = true;
+        netDriftArrow.position.copy(sim.pos);
+        netDriftArrow.setDirection(new THREE.Vector3(sim.vel.x, 0, sim.vel.z).normalize());
+        netDriftArrow.setLength(THREE.MathUtils.clamp(1.0 + horizSpeed * 0.45, 1.0, 4.8), 0.45, 0.25);
+      } else {
+        netDriftArrow.visible = false;
+      }
+
+      // Compute Individual Rotor RPMs & Current Draw from Thrust + Attitude Differential
+      const baseRpm = 6850 * Math.sqrt(Math.max(0, actualTwr));
+      const rollDiff = -sim.rot.z * 1450;  // Right bank boosts left rotors (M4-M6); Left bank boosts right rotors (M1-M3)
+      const pitchDiff = sim.rot.x * 1350;  // Forward pitch (-rot.x) boosts rear rotors; Backward pitch boosts front rotors
+      let totalCurrent = 2.4;
+
+      for (let i = 0; i < 6; i++) {
+        const deg = armAngles[i];
+        const rad = THREE.MathUtils.degToRad(deg);
+        const sideFactor = Math.sin(rad); // +1 on Right (+X), -1 on Left (-X)
+        const foreFactor = -Math.cos(rad); // +1 on Front (-Z), -1 on Rear (+Z)
+
+        const rawRpm = (baseRpm + sideFactor * rollDiff - foreFactor * pitchDiff) * sim.motorHealth[i];
+        const clampedRpm = Math.round(THREE.MathUtils.clamp(rawRpm, 0, 9600));
+        sim.motorRpms[i] = clampedRpm;
+        totalCurrent += Math.pow(clampedRpm / 6850, 2.2) * 3.1;
+
+        // Spin 3D propeller blades & scale blur disc opacity
+        const prop = propMeshes[i];
+        prop.group.rotation.y += (clampedRpm / 60) * 0.14 * prop.dir;
+        prop.discMat.opacity = THREE.MathUtils.clamp((clampedRpm / 9500) * 0.28, 0.0, 0.28);
+      }
+      sim.currentDraw = totalCurrent;
+
+      // 7. Ground Contact, Precision Circle Evaluation & Crash Breakup Detection
+      if (sim.pos.y <= 0.45 && (sim.state === 'FLYING' || sim.state === 'LANDING' || sim.state === 'FAILING')) {
+        const downSpeed = Math.abs(sim.vel.y);
+        const tiltDeg = Math.max(
+          Math.abs(THREE.MathUtils.radToDeg(sim.rot.x)),
+          Math.abs(THREE.MathUtils.radToDeg(sim.rot.z))
+        );
+        const isBatteryFailure = sim.state === 'FAILING' || sim.voltage <= 9.5;
+
+        sim.pos.y = 0.45;
+        sim.motorRpms = [0, 0, 0, 0, 0, 0];
+        sim.currentDraw = 0;
+        windForceArrow.visible = false;
+        thrustCompArrow.visible = false;
+        netDriftArrow.visible = false;
+
+        const isCrash = evaluateTouchdown(downSpeed, tiltDeg, isBatteryFailure);
+
+        if (isCrash) {
+          // TRIGGER PHYSICAL CRASH & FRAME BREAKUP
+          sim.impactVel = Math.max(downSpeed, 5.2);
+          sim.state = 'CRASHED';
+
+          playCrashNoise();
+          spawnExplosionSparks(sim.pos, 55);
+
+          // Detach and fling the 6 arms outward from the central hub
+          armAssemblies.forEach((arm, idx) => {
+            const flingSpeed = 3.2 + Math.random() * 4.2;
+            arm.vel.set(
+              Math.sin(arm.angleRad) * flingSpeed + (Math.random() - 0.5) * 2,
+              2.5 + Math.random() * 3.5,
+              Math.cos(arm.angleRad) * flingSpeed + (Math.random() - 0.5) * 2
+            );
+            arm.angVel.set(
+              (Math.random() - 0.5) * 14,
+              (Math.random() - 0.5) * 14,
+              (Math.random() - 0.5) * 14
+            );
+            motorLedMeshes[idx].color.setHex(0x331122);
+          });
+
+          document.getElementById('footerFrameStatus').textContent = 'BROKEN // 6 ARMS DETACHED';
+          document.getElementById('footerFrameStatus').style.color = 'var(--magenta)';
+        } else {
+          // Safe or Hard Non-Destructive Touchdown -> Transition to LANDED state
+          sim.state = 'LANDED';
+          sim.vel.set(0, 0, 0);
+          sim.rot.x = 0;
+          sim.rot.z = 0;
+          propMeshes.forEach(p => { p.discMat.opacity = 0.0; });
+        }
+      }
+      // Update vertical drop line & dynamic target proximity ring
+      const positions = dropLine.geometry.attributes.position.array;
+      positions[0] = sim.pos.x;
+      positions[1] = 0.02;
+      positions[2] = sim.pos.z;
+      positions[3] = sim.pos.x;
+      positions[4] = sim.pos.y;
+      positions[5] = sim.pos.z;
+      dropLine.geometry.attributes.position.needsUpdate = true;
+      dropLine.computeLineDistances();
+
+      const padDist = Math.hypot(sim.pos.x - sim.padPos.x, sim.pos.z - sim.padPos.z);
+      const isInsidePad = padDist <= PAD_RADIUS;
+      const isBullseyePad = padDist <= BULLSEYE_RADIUS;
+
+      groundShadow.position.set(sim.pos.x, 0.035, sim.pos.z);
+      const shadowScale = Math.max(0.45, 1.3 - sim.pos.y * 0.025);
+      groundShadow.scale.setScalar(shadowScale);
+      shadowMat.color.setHex(isInsidePad ? 0x00ff9d : 0xffb800);
+      outerPadMat.color.setHex(isBullseyePad ? 0x00ff9d : (isInsidePad ? 0x1be7ff : 0xff47b6));
+      padFillMat.color.setHex(isInsidePad ? 0x00ff9d : 0x1be7ff);
+      padFillMat.opacity = isInsidePad ? 0.16 : 0.07;
+
+      document.getElementById('valPadDist').textContent = padDist.toFixed(2) + ' m';
+      const padZoneEl = document.getElementById('valPadZone');
+      if (isBullseyePad) {
+        padZoneEl.textContent = 'BULLSEYE (<0.6m)';
+        padZoneEl.style.color = 'var(--emerald)';
+      } else if (isInsidePad) {
+        padZoneEl.textContent = 'INSIDE (R=2.6m)';
+        padZoneEl.style.color = 'var(--cyan)';
+      } else {
+        padZoneEl.textContent = 'OUTSIDE ZONE';
+        padZoneEl.style.color = 'var(--magenta)';
+      }
+
+      // Sync Takeoff / Land Button States
+      const btnTakeoff = document.getElementById('btnTakeoff');
+      const btnLand = document.getElementById('btnLand');
+      btnTakeoff.classList.toggle('active', sim.state === 'TAKING_OFF');
+      btnLand.classList.toggle('active', sim.state === 'LANDING');
+
+      // Update Camera Position
+      const targetLook = new THREE.Vector3(sim.pos.x, Math.max(1.2, sim.pos.y), sim.pos.z);
+      if (camMode === 'orbit') {
+        camera.position.set(
+          targetLook.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+          Math.max(1.0, targetLook.y + Math.sin(camPitch) * camDist),
+          targetLook.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+        );
+        camera.lookAt(targetLook);
+      } else if (camMode === 'top') {
+        // Top-Down Precision Pad Alignment Camera centered between drone and landing circle
+        const midX = (sim.pos.x + sim.padPos.x) * 0.5;
+        const midZ = (sim.pos.z + sim.padPos.z) * 0.5;
+        const topHeight = Math.max(16, sim.pos.y + 11);
+        camera.position.lerp(new THREE.Vector3(midX, topHeight, midZ + 0.01), 0.14);
+        camera.lookAt(new THREE.Vector3(midX, 0, midZ));
+      } else {
+        // Chase cam behind drone (+Z relative to forward -Z heading)
+        const offset = new THREE.Vector3(0, 2.8, 7.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), sim.rot.y);
+        camera.position.lerp(targetLook.clone().add(offset), 0.12);
+        camera.lookAt(targetLook);
+      }
+
+      // Warning Audio Alarms
+      if (sim.batteryPct < 25 && sim.state !== 'CRASHED') {
+        if (elapsed - lastBeepTime > (sim.batteryPct < 12 ? 0.35 : 0.9)) {
+          playTone(sim.batteryPct < 12 ? 880 : 620, 0.08);
+          lastBeepTime = elapsed;
+        }
+      }
+    }
+
+    /* =========================================================================
+       8. SYNC 3D MESHES & LIVE HUD TELEMETRY DOM
+       ========================================================================= */
+    function animateWindStreamlines(dt, elapsed) {
+      const windRad = THREE.MathUtils.degToRad(sim.windDirDeg);
+      const dirX = Math.sin(windRad);
+      const dirZ = Math.cos(windRad);
+      const spd = sim.activeWindSpeed;
+      const isGusting = spd > 7.5 || sim.gustImpulse > 1.5;
+
+      windStreaks.forEach((s) => {
+        if (spd <= 0.1) {
+          s.mesh.visible = false;
+          return;
+        }
+        s.mesh.visible = true;
+
+        const moveDist = (4.5 + spd * 2.8) * s.speedFactor * dt;
+        s.mesh.position.x += dirX * moveDist;
+        s.mesh.position.z += dirZ * moveDist;
+        s.mesh.position.y += Math.sin(elapsed * 2.5 + s.phase) * 0.015;
+
+        // Wrap around 65x65 airspace volume
+        if (s.mesh.position.x > 32.5) s.mesh.position.x -= 65;
+        if (s.mesh.position.x < -32.5) s.mesh.position.x += 65;
+        if (s.mesh.position.z > 32.5) s.mesh.position.z -= 65;
+        if (s.mesh.position.z < -32.5) s.mesh.position.z += 65;
+
+        // Orient streak along wind direction and stretch length with wind speed
+        s.mesh.rotation.y = windRad;
+        const streakLen = THREE.MathUtils.clamp(1.2 + spd * 0.55, 1.2, 10.5);
+        const streakThick = isGusting ? 0.08 : 0.045;
+        s.mesh.scale.set(streakThick / 0.05, streakThick / 0.05, streakLen);
+
+        s.mat.color.setHex(isGusting ? 0xff47b6 : (spd > 4.5 ? 0xffb800 : 0x1be7ff));
+        s.mat.opacity = THREE.MathUtils.clamp(0.18 + (spd / 16) * 0.55, 0.18, 0.78);
+      });
+    }
+
+    function updateHudAndScene() {
+      droneRoot.position.copy(sim.pos);
+      droneRoot.rotation.copy(sim.rot);
+
+      // Update vertical drop line & ground reticle
+      const positions = dropLine.geometry.attributes.position.array;
+      positions[0] = sim.pos.x;
+      positions[1] = 0.02;
+      positions[2] = sim.pos.z;
+      positions[3] = sim.pos.x;
+      positions[4] = sim.pos.y;
+      positions[5] = sim.pos.z;
+      dropLine.geometry.attributes.position.needsUpdate = true;
+      dropLine.computeLineDistances();
+
+      const padDist = Math.hypot(sim.pos.x - sim.padPos.x, sim.pos.z - sim.padPos.z);
+      const isInsidePad = padDist <= PAD_RADIUS;
+      const isBullseyePad = padDist <= BULLSEYE_RADIUS;
+
+      groundShadow.position.set(sim.pos.x, 0.035, sim.pos.z);
+      const shadowScale = Math.max(0.45, 1.3 - sim.pos.y * 0.025);
+      groundShadow.scale.setScalar(shadowScale);
+      shadowMat.color.setHex(isInsidePad ? 0x00ff9d : 0xffb800);
+      outerPadMat.color.setHex(isBullseyePad ? 0x00ff9d : (isInsidePad ? 0x1be7ff : 0xff47b6));
+      padFillMat.color.setHex(isInsidePad ? 0x00ff9d : 0x1be7ff);
+      padFillMat.opacity = isInsidePad ? 0.16 : 0.07;
+
+      document.getElementById('valPadDist').textContent = padDist.toFixed(2) + ' m';
+      const padZoneEl = document.getElementById('valPadZone');
+      if (isBullseyePad) {
+        padZoneEl.textContent = 'BULLSEYE (<0.6m)';
+        padZoneEl.style.color = 'var(--emerald)';
+      } else if (isInsidePad) {
+        padZoneEl.textContent = 'INSIDE (R=2.6m)';
+        padZoneEl.style.color = 'var(--cyan)';
+      } else {
+        padZoneEl.textContent = 'OUTSIDE ZONE';
+        padZoneEl.style.color = 'var(--magenta)';
+      }
+
+      // Sync Takeoff / Land Button States
+      document.getElementById('btnTakeoff').classList.toggle('active', sim.state === 'TAKING_OFF');
+      document.getElementById('btnLand').classList.toggle('active', sim.state === 'LANDING');
+
+      // Update Camera Position
+      const targetLook = new THREE.Vector3(sim.pos.x, Math.max(1.2, sim.pos.y), sim.pos.z);
+      if (camMode === 'orbit') {
+        camera.position.set(
+          targetLook.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+          Math.max(1.0, targetLook.y + Math.sin(camPitch) * camDist),
+          targetLook.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+        );
+        camera.lookAt(targetLook);
+      } else if (camMode === 'top') {
+        const midX = (sim.pos.x + sim.padPos.x) * 0.5;
+        const midZ = (sim.pos.z + sim.padPos.z) * 0.5;
+        const topHeight = Math.max(16, sim.pos.y + 11);
+        camera.position.lerp(new THREE.Vector3(midX, topHeight, midZ + 0.01), 0.14);
+        camera.lookAt(new THREE.Vector3(midX, 0, midZ));
+      } else {
+        // Chase cam behind drone (+Z relative to forward -Z heading)
+        const offset = new THREE.Vector3(0, 2.8, 7.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), sim.rot.y);
+        camera.position.lerp(targetLook.clone().add(offset), 0.12);
+        camera.lookAt(targetLook);
+      }
+
+      // Update HUD Text & Bars
+      const pct = Math.round(sim.batteryPct);
+      const batEl = document.getElementById('valBatPct');
+      const barEl = document.getElementById('batBarFill');
+      batEl.textContent = pct + '%';
+      barEl.style.width = pct + '%';
+
+      document.getElementById('valVolt').textContent = sim.voltage.toFixed(2) + 'V';
+      document.getElementById('valCurrent').textContent = sim.currentDraw.toFixed(1) + ' A';
+
+      const altDisplay = Math.max(0, sim.pos.y - 0.45);
+      document.getElementById('valAlt').textContent = altDisplay.toFixed(1) + ' m';
+      document.getElementById('valVz').textContent = (sim.vel.y >= 0 ? '+' : '') + sim.vel.y.toFixed(1) + ' m/s';
+
+      const groundSpd = Math.hypot(sim.vel.x, sim.vel.z);
+      document.getElementById('valVxy').textContent = groundSpd.toFixed(1) + ' m/s';
+
+      const netVerticalAcc = (sim.vel.y !== 0 && sim.state === 'FAILING') ? 0.0 : (sim.batteryPct / 100);
+      document.getElementById('valTwr').textContent = (sim.state === 'CRASHED' ? '0.00' : (1.0 + (sim.vel.y * 0.08)).toFixed(2)) + ' G';
+
+      // Aviation convention: Left bank < 0°, Right bank > 0°; Nose down < 0°, Nose up > 0°
+      const rollDeg = -THREE.MathUtils.radToDeg(sim.rot.z);
+      const pitchDeg = THREE.MathUtils.radToDeg(sim.rot.x);
+      const yawDeg = ((-THREE.MathUtils.radToDeg(sim.rot.y) % 360) + 360) % 360;
+
+      document.getElementById('valRoll').textContent = rollDeg.toFixed(1) + '°';
+      document.getElementById('valPitch').textContent = pitchDeg.toFixed(1) + '°';
+      document.getElementById('valYaw').textContent = Math.round(yawDeg) + '°';
+
+      for (let i = 0; i < 6; i++) {
+        const rpm = sim.motorRpms[i];
+        document.getElementById(`mVal${i}`).textContent = rpm;
+        const fill = document.getElementById(`mBar${i}`);
+        fill.style.width = Math.min(100, (rpm / 9500) * 100) + '%';
+        fill.style.background = rpm < 3200 ? 'var(--magenta)' : 'var(--cyan)';
+      }
+
+      // Update Wind Compass & Aerodynamic Telemetry HUD
+      document.getElementById('windCompassNeedle').style.transform = `rotate(${sim.windDirDeg}deg)`;
+      document.getElementById('valWindSpd').textContent = sim.activeWindSpeed.toFixed(1) + ' m/s';
+      document.getElementById('valWindPeak').textContent = sim.peakWindObserved.toFixed(1) + ' m/s';
+      document.getElementById('valAeroDrag').textContent = sim.aeroDragNewtons.toFixed(1) + ' N';
+      document.getElementById('valDriftVel').textContent = groundSpd.toFixed(1) + ' m/s';
+
+      const aeroBadge = document.getElementById('aeroStatusBadge');
+      if (sim.state === 'CRASHED' || sim.state === 'FAILING') {
+        aeroBadge.className = 'aero-badge gusting';
+        aeroBadge.style.background = 'var(--magenta)';
+        aeroBadge.style.borderColor = 'var(--magenta)';
+        aeroBadge.textContent = 'BATTERY CRITICAL - FALLING';
+      } else if (sim.gustImpulse > 1.5 || sim.activeWindSpeed > 8.0) {
+        aeroBadge.className = 'aero-badge gusting';
+        aeroBadge.style.background = '';
+        aeroBadge.style.borderColor = '';
+        aeroBadge.textContent = 'GUST DRIFTING';
+      } else if (sim.activeWindSpeed > 1.0) {
+        aeroBadge.className = 'aero-badge';
+        aeroBadge.style.background = '';
+        aeroBadge.style.borderColor = '';
+        aeroBadge.textContent = 'COMPENSATING WIND';
+      } else {
+        aeroBadge.className = 'aero-badge';
+        aeroBadge.style.background = '';
+        aeroBadge.style.borderColor = '';
+        aeroBadge.textContent = 'STABLE HOVER';
+      }
+
+      // Update Warning States & Theme Color
+      const banner = document.getElementById('statusBanner');
+      const statusText = document.getElementById('statusText');
+
+      if (sim.state === 'CRASHED') {
+        document.body.classList.add('alert-state');
+        banner.className = 'status-banner critical';
+        statusText.textContent = 'IMPACT FAILURE // FRAME BROKEN';
+        barEl.style.background = 'var(--magenta)';
+        batEl.className = 'pixel-val magenta';
+      } else if (sim.state === 'LANDED') {
+        document.body.classList.remove('alert-state');
+        banner.className = 'status-banner';
+        statusText.textContent = isInsidePad
+          ? 'LANDED ON PAD // PRESS TAKEOFF (T) TO LAUNCH'
+          : 'LANDED OFF-PAD // PRESS TAKEOFF (T) OR RESET';
+        barEl.style.background = 'var(--cyan)';
+        batEl.className = 'pixel-val';
+      } else if (sim.state === 'TAKING_OFF') {
+        document.body.classList.remove('alert-state');
+        banner.className = 'status-banner';
+        statusText.textContent = `TAKEOFF SEQUENCE // CLIMBING TO ${sim.targetAlt.toFixed(1)}M`;
+        barEl.style.background = 'var(--cyan)';
+        batEl.className = 'pixel-val';
+      } else if (sim.state === 'LANDING') {
+        document.body.classList.remove('alert-state');
+        banner.className = 'status-banner warning';
+        statusText.textContent = isInsidePad
+          ? 'PRECISION DESCENT // ALIGNED WITH TARGET CIRCLE'
+          : 'DESCENT ACTIVE // STEER INTO TARGET CIRCLE!';
+        barEl.style.background = 'var(--cyan)';
+        batEl.className = 'pixel-val';
+      } else if (sim.batteryPct < 14) {
+        document.body.classList.add('alert-state');
+        banner.className = 'status-banner critical';
+        statusText.textContent = 'CRITICAL VOLTAGE SAG // MOTOR CUTOFF IMMINENT';
+        barEl.style.background = 'var(--magenta)';
+        batEl.className = 'pixel-val magenta';
+      } else if (sim.batteryPct < 28) {
+        document.body.classList.remove('alert-state');
+        banner.className = 'status-banner warning';
+        statusText.textContent = 'LOW BATTERY WARNING // RETURN TO LAND';
+        barEl.style.background = 'var(--amber)';
+        batEl.className = 'pixel-val amber';
+      } else {
+        document.body.classList.remove('alert-state');
+        banner.className = 'status-banner';
+        statusText.textContent = `NOMINAL FLIGHT // ${sim.mode.toUpperCase()} MODE`;
+        barEl.style.background = 'var(--cyan)';
+        batEl.className = 'pixel-val';
+      }
+    }
+
+    /* =========================================================================
+       9. MAIN ANIMATION LOOP & RESIZE HANDLING
+       ========================================================================= */
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+    window.onload = function () {
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        stepPhysics(dt, now / 1000);
+        animateWindStreamlines(dt, now / 1000);
+        updateHudAndScene();
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
