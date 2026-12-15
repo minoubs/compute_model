@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CFD-2D // Pick-and-Place Wind Tunnel Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=VT323&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05080d;
+      --cyan: #1be7ff;
+      --cyan-dim: rgba(27, 231, 255, 0.14);
+      --cyan-glow: rgba(27, 231, 255, 0.36);
+      --magenta: #ff47b6;
+      --magenta-glow: rgba(255, 71, 182, 0.38);
+      --amber: #ffb800;
+      --emerald: #00ff9d;
+      --border: rgba(27, 231, 255, 0.34);
+      --panel: rgba(6, 12, 19, 0.88);
+      --text: #eafcff;
+      --muted: #7aa3b2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    .led-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(27, 231, 255, 0.08) 0%, rgba(5, 8, 13, 0.98) 76%),
+        radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 100% 100%, 6px 6px;
+      pointer-events: none;
+    }
+
+    #cfdCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+      cursor: grab;
+    }
+
+    #cfdCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* HUD Overlay Layer */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .hud-middle {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      flex: 1;
+      margin: 12px 0;
+      min-height: 0;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      padding: 12px 14px;
+      position: relative;
+      box-shadow: 0 0 22px rgba(0, 0, 0, 0.65);
+    }
+
+    .l-frame::before, .l-frame::after {
+      content: '';
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--cyan);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .l-frame::before { top: -3px; left: -3px; border-width: 2px 0 0 2px; }
+    .l-frame::after { bottom: -3px; right: -3px; border-width: 0 2px 2px 0; }
+
+    .kicker {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .pixel-val {
+      font-family: 'VT323', monospace;
+      font-size: 32px;
+      line-height: 0.92;
+      color: var(--cyan);
+      text-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .mono-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .side-col {
+      width: 284px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .side-col::-webkit-scrollbar { width: 4px; }
+    .side-col::-webkit-scrollbar-thumb { background: var(--border); }
+
+    /* Buttons & Sliders */
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      background: rgba(6, 12, 19, 0.92);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan-glow);
+    }
+
+    .hud-btn.active {
+      background: var(--cyan);
+      color: #06090e;
+      border-color: var(--cyan);
+    }
+
+    .hud-btn.magenta {
+      border-color: var(--magenta);
+      color: var(--magenta);
+    }
+
+    .hud-btn.magenta.active, .hud-btn.magenta:hover {
+      background: var(--magenta);
+      color: #06090e;
+      box-shadow: 0 0 14px var(--magenta-glow);
+    }
+
+    .hud-btn.emerald {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .hud-btn.emerald:hover {
+      background: var(--emerald);
+      color: #06090e;
+    }
+
+    .slider-block {
+      margin-top: 8px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(27, 231, 255, 0.25);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      background: var(--cyan);
+      border: 1px solid #06090e;
+    }
+
+    .telem-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+    }
+
+    .telem-cell {
+      border-left: 2px solid rgba(27, 231, 255, 0.35);
+      padding-left: 8px;
+    }
+
+    .status-banner {
+      pointer-events: auto;
+      padding: 8px 16px;
+      border: 1px solid var(--cyan);
+      background: rgba(6, 12, 19, 0.9);
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    @media (max-width: 920px) {
+      .side-col { width: 225px; }
+      .pixel-val { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="led-backdrop"></div>
+  <canvas id="cfdCanvas"></canvas>
+
+  <div class="hud-layer">
+
+    <!-- TOP HUD BAR -->
+    <div class="hud-top">
+      <div class="hud-card l-frame" style="padding:10px 16px;">
+        <div class="kicker" style="margin-bottom:2px;">◈ EULERIAN NAVIER-STOKES GRID SOLVER</div>
+        <div style="font-family:'Chakra Petch',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.04em;">
+          2D AIRFLOW &amp; BLOCK PICK-AND-PLACE TUNNEL
+        </div>
+      </div>
+
+      <div class="status-banner" id="tunnelBanner">
+        <span style="color:var(--emerald);">●</span>
+        <span id="tunnelStatusText">DRAG ANY BLOCK IN TUNNEL // CLICK + SPAWN SHAPES</span>
+      </div>
+
+      <div class="hud-card" style="display:flex;gap:8px;align-items:center;">
+        <a href="presentation.html" class="hud-btn magenta">← BACK TO SLIDES</a>
+        <button class="hud-btn" id="btnPauseSim" onclick="toggleSimPause()">❚❚ PAUSE</button>
+        <button class="hud-btn" onclick="resetTunnel()">RESET ↺</button>
+      </div>
+    </div>
+
+    <!-- MIDDLE TELEMETRY & CONTROLS -->
+    <div class="hud-middle">
+
+      <!-- LEFT COLUMN: PICK-AND-PLACE BLOCK SPAWNER & FLOW CONTROLS -->
+      <div class="side-col">
+        <div class="hud-card l-frame">
+          <div class="kicker">🧱 PICK-AND-PLACE BLOCK PALETTE</div>
+          <div class="mono-label" style="margin-bottom:8px;color:#b7dde8;">
+            DRAG OBJECTS WITH MOUSE // CLICK TO SPAWN:
+          </div>
+          <div class="palette-grid">
+            <button class="hud-btn emerald" onclick="spawnShape('square')">+ SQUARE BLOCK</button>
+            <button class="hud-btn emerald" onclick="spawnShape('tall')">+ TALL WALL</button>
+            <button class="hud-btn emerald" onclick="spawnShape('wedge')">+ AERO WEDGE</button>
+            <button class="hud-btn emerald" onclick="spawnShape('airfoil')">+ WING AIRFOIL</button>
+            <button class="hud-btn emerald" onclick="spawnShape('cylinder')">+ CYLINDER</button>
+            <button class="hud-btn magenta" onclick="deleteSelectedShape()">✕ REMOVE SELECTED</button>
+          </div>
+
+          <div style="margin-top:8px;display:flex;gap:6px;">
+            <button class="hud-btn" style="flex:1;" onclick="rotateSelectedShape(-15)">↺ ROTATE -15°</button>
+            <button class="hud-btn" style="flex:1;" onclick="rotateSelectedShape(15)">↻ ROTATE +15°</button>
+          </div>
+
+          <div style="margin-top:8px;">
+            <div class="mono-label" style="margin-bottom:5px;">PRESET EXPERIMENTS:</div>
+            <div class="btn-group">
+              <button class="hud-btn" onclick="loadPreset('single')">1 BLOCK</button>
+              <button class="hud-btn" onclick="loadPreset('venturi')">VENTURI GAP</button>
+              <button class="hud-btn" onclick="loadPreset('drafting')">SLIPSTREAM</button>
+              <button class="hud-btn" onclick="loadPreset('airfoil')">WING LIFT</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">🌬 WIND TUNNEL PARAMETERS</div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">INLET AIRFLOW SPEED</span>
+              <span class="mono-label" id="lblWindSpeed" style="color:var(--cyan);">18.0 m/s</span>
+            </div>
+            <input type="range" id="sliderWindSpeed" min="0" max="35" step="1" value="18" oninput="onTunnelParamChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">SMOKE STREAM DENSITY</span>
+              <span class="mono-label" id="lblSmokeDensity" style="color:var(--amber);">HIGH (18 STREAMS)</span>
+            </div>
+            <input type="range" id="sliderSmoke" min="6" max="28" step="2" value="18" oninput="onTunnelParamChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">AIR VISCOSITY / DIFFUSION</span>
+              <span class="mono-label" id="lblViscosity" style="color:var(--magenta);">LOW (TURBULENT)</span>
+            </div>
+            <input type="range" id="sliderVisc" min="0" max="100" step="5" value="15" oninput="onTunnelParamChange()" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="mono-label">AIR PARTICLE DENSITY</span>
+              <span class="mono-label" id="lblParticleDensity" style="color:var(--emerald);">520 DOTS</span>
+            </div>
+            <input type="range" id="sliderParticleDensity" min="150" max="1500" step="50" value="520" oninput="onParticleDensityChange()" />
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">👁 VISUALIZATION LAYERS</div>
+          <div class="btn-group">
+            <button class="hud-btn active" id="visParticles" onclick="toggleLayer('particles')">AIR PARTICLES</button>
+            <button class="hud-btn active" id="visDotted" onclick="toggleParticleStyle()">STYLE: DOTTED</button>
+            <button class="hud-btn active" id="visSmoke" onclick="toggleLayer('smoke')">SMOKE STREAMLINES</button>
+            <button class="hud-btn active" id="visPressure" onclick="toggleLayer('pressure')">PRESSURE FIELD</button>
+            <button class="hud-btn active" id="visVectors" onclick="toggleLayer('vectors')">VELOCITY VECTORS</button>
+            <button class="hud-btn active" id="visForces" onclick="toggleLayer('forces')">DRAG &amp; LIFT ARROWS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: LIVE AERODYNAMIC PROBE & BLOCK TELEMETRY -->
+      <div class="side-col">
+        <div class="hud-card l-frame">
+          <div class="kicker">🛰 SELECTED BLOCK AERO TELEMETRY</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">
+            <div style="font-family:'Chakra Petch',sans-serif;font-size:20px;font-weight:700;color:#ffffff;" id="selShapeName">SQUARE BLOCK #1</div>
+            <span class="mono-label" id="selShapeAngle" style="color:var(--amber);">0°</span>
+          </div>
+
+          <div class="telem-grid">
+            <div class="telem-cell">
+              <div class="mono-label">DRAG FORCE (Fd)</div>
+              <div class="pixel-val" id="telDragForce" style="color:var(--magenta);">0.0 N</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">LIFT FORCE (Fl)</div>
+              <div class="pixel-val" id="telLiftForce" style="color:var(--emerald);">0.0 N</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">FRONT STAGNATION</div>
+              <div class="pixel-val" id="telFrontPress" style="color:var(--amber);">+1.00 P</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">WAKE SUCTION</div>
+              <div class="pixel-val" id="telWakePress">-0.45 P</div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(27,231,255,0.2);">
+            <div class="mono-label" id="aeroInsightText" style="color:#c8eaf5;line-height:1.45;text-transform:none;">
+              High pressure builds on the upstream face (amber) while low-pressure turbulent eddies shed behind the trailing edge.
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">⌖ CURSOR AIRFLOW PROBE</div>
+          <div class="telem-grid">
+            <div class="telem-cell">
+              <div class="mono-label">LOCAL VELOCITY</div>
+              <div class="pixel-val" id="probeVel">18.0 m/s</div>
+            </div>
+            <div class="telem-cell">
+              <div class="mono-label">LOCAL PRESSURE</div>
+              <div class="pixel-val" id="probePress">0.00 Pa</div>
+            </div>
+          </div>
+          <div class="mono-label" style="margin-top:6px;">
+            MOVE MOUSE OVER ANY ZONE TO MEASURE BERNOULLI SPEED-UP
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="kicker">📐 BERNOULLI &amp; CFD PRINCIPLES</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;line-height:1.55;color:#b7dde8;">
+            • <strong style="color:var(--amber);">Stagnation Zone:</strong> Air hits front face → slows down → High Pressure.<br>
+            • <strong style="color:var(--cyan);">Venturi Acceleration:</strong> Narrow gap squeezes streamlines → High Speed.<br>
+            • <strong style="color:var(--magenta);">Wake Turbulence:</strong> Behind flat blocks, pressure drops → Karman vortices.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BOTTOM FOOTER -->
+    <div class="hud-bottom">
+      <div class="hud-card" style="padding:7px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+        <span class="mono-label" style="color:var(--amber);">■ HIGH PRESSURE (STAGNATION)</span>
+        <span class="mono-label" style="color:var(--cyan);">■ HIGH VELOCITY STREAM</span>
+        <span class="mono-label" style="color:var(--magenta);">■ LOW PRESSURE WAKE / DRAG</span>
+      </div>
+
+      <div class="hud-card" style="padding:7px 14px;">
+        <span class="mono-label">DRAG BLOCK TO MOVE // SCROLL WHEEL ON BLOCK TO ROTATE</span>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. REAL-TIME 2D EULERIAN INCOMPRESSIBLE FLUID SOLVER (JOS STAM STABLE FLUIDS)
+       ========================================================================= */
+    const canvas = document.getElementById('cfdCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+
+    // Fluid Grid Resolution (tuned for smooth 60 FPS real-time solving)
+    let NX = 148;
+    let NY = Math.max(64, Math.round(NX * (H / W)));
+    let size = (NX + 2) * (NY + 2);
+
+    let u = new Float32Array(size);
+    let v = new Float32Array(size);
+    let uPrev = new Float32Array(size);
+    let vPrev = new Float32Array(size);
+    let p = new Float32Array(size);
+    let div = new Float32Array(size);
+    let smoke = new Float32Array(size);
+    let smokePrev = new Float32Array(size);
+    let solid = new Uint8Array(size); // 1 = inside solid obstacle, 0 = fluid
+
+    function IX(i, j) {
+      return i + (NX + 2) * j;
+    }
+
+    function resizeGrid() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W;
+      canvas.height = H;
+      NY = Math.max(64, Math.round(NX * (H / W)));
+      size = (NX + 2) * (NY + 2);
+
+      u = new Float32Array(size);
+      v = new Float32Array(size);
+      uPrev = new Float32Array(size);
+      vPrev = new Float32Array(size);
+      p = new Float32Array(size);
+      div = new Float32Array(size);
+      smoke = new Float32Array(size);
+      smokePrev = new Float32Array(size);
+      solid = new Uint8Array(size);
+      rasterizeObstacles();
+    }
+    window.addEventListener('resize', resizeGrid);
+
+    /* =========================================================================
+       2. PICK-AND-PLACE OBSTACLE BLOCKS & AERODYNAMIC SHAPES
+       ========================================================================= */
+    let obstacles = [];
+    let selectedId = null;
+    let draggingObj = null;
+    let dragOffset = { x: 0, y: 0 };
+    let mousePos = { x: W * 0.5, y: H * 0.5 };
+    let nextShapeId = 1;
+
+    function createObstacle(type, nx, ny, angleDeg = 0) {
+      const id = nextShapeId++;
+      const specs = {
+        square: { label: 'SQUARE BLOCK', w: 0.068, h: 0.12 },
+        tall: { label: 'TALL WALL', w: 0.036, h: 0.24 },
+        wedge: { label: 'AERO WEDGE', w: 0.11, h: 0.11 },
+        airfoil: { label: 'WING AIRFOIL', w: 0.14, h: 0.055 },
+        cylinder: { label: 'CYLINDER', w: 0.075, h: 0.13 }
+      };
+      const sp = specs[type] || specs.square;
+      return {
+        id,
+        type,
+        label: `${sp.label} #${id}`,
+        nx, // Normalized screen X [0..1]
+        ny, // Normalized screen Y [0..1]
+        nw: sp.w,
+        nh: sp.h,
+        angleDeg,
+        dragN: 0,
+        liftN: 0,
+        frontP: 0,
+        wakeP: 0
+      };
+    }
+
+    function pointInObstacle(obj, pxNorm, pyNorm) {
+      const aspect = W / H;
+      const dx = (pxNorm - obj.nx) * aspect;
+      const dy = (pyNorm - obj.ny);
+      const rad = -obj.angleDeg * Math.PI / 180;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+      const hw = (obj.nw * aspect) * 0.5;
+      const hh = obj.nh * 0.5;
+
+      if (obj.type === 'cylinder') {
+        const r = Math.min(hw, hh);
+        return (lx * lx + ly * ly) <= r * r;
+      }
+      if (obj.type === 'wedge') {
+        if (lx < -hw || lx > hw || ly < -hh || ly > hh) return false;
+        const maxHalfH = hh * ((lx + hw) / (2 * hw));
+        return Math.abs(ly) <= maxHalfH;
+      }
+      if (obj.type === 'airfoil') {
+        if (lx < -hw || lx > hw) return false;
+        // NACA-inspired symmetric/cambered teardrop profile
+        const t = (lx + hw) / (2 * hw); // 0 at leading edge, 1 at trailing edge
+        const halfThick = hh * 1.35 * (0.2969 * Math.sqrt(Math.max(0, t)) - 0.126 * t - 0.3516 * t * t + 0.2843 * t * t * t - 0.1015 * t * t * t * t) * 5.0;
+        return Math.abs(ly) <= halfThick;
+      }
+      // Square or Tall Wall
+      return Math.abs(lx) <= hw && Math.abs(ly) <= hh;
+    }
+
+    function rasterizeObstacles() {
+      solid.fill(0);
+      for (let j = 1; j <= NY; j++) {
+        const py = (j - 0.5) / NY;
+        for (let i = 1; i <= NX; i++) {
+          const px = (i - 0.5) / NX;
+          for (let k = 0; k < obstacles.length; k++) {
+            if (pointInObstacle(obstacles[k], px, py)) {
+              solid[IX(i, j)] = 1;
+              u[IX(i, j)] = 0;
+              v[IX(i, j)] = 0;
+              smoke[IX(i, j)] = 0;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    function spawnShape(type) {
+      const obj = createObstacle(
+        type,
+        0.38 + (Math.random() - 0.5) * 0.12,
+        0.48 + (Math.random() - 0.5) * 0.18,
+        type === 'airfoil' ? -10 : 0
+      );
+      obstacles.push(obj);
+      selectedId = obj.id;
+      rasterizeObstacles();
+      updateSelectedCard();
+    }
+
+    function deleteSelectedShape() {
+      if (obstacles.length === 0) return;
+      obstacles = obstacles.filter(o => o.id !== selectedId);
+      selectedId = obstacles.length > 0 ? obstacles[obstacles.length - 1].id : null;
+      rasterizeObstacles();
+      updateSelectedCard();
+    }
+
+    function rotateSelectedShape(deltaDeg) {
+      const obj = obstacles.find(o => o.id === selectedId);
+      if (!obj) return;
+      obj.angleDeg = (obj.angleDeg + deltaDeg) % 360;
+      rasterizeObstacles();
+      updateSelectedCard();
+    }
+
+    function loadPreset(presetName) {
+      obstacles = [];
+      u.fill(0);
+      v.fill(0);
+      p.fill(0);
+      smoke.fill(0);
+
+      if (presetName === 'single') {
+        obstacles.push(createObstacle('square', 0.38, 0.50, 0));
+      } else if (presetName === 'venturi') {
+        // Two blocks creating a narrow nozzle gap to show Bernoulli acceleration
+        obstacles.push(createObstacle('square', 0.40, 0.34, 0));
+        obstacles.push(createObstacle('square', 0.40, 0.66, 0));
+      } else if (presetName === 'drafting') {
+        // Two blocks in tandem showing slipstream drag reduction
+        obstacles.push(createObstacle('square', 0.33, 0.50, 0));
+        obstacles.push(createObstacle('square', 0.50, 0.50, 0));
+      } else if (presetName === 'airfoil') {
+        obstacles.push(createObstacle('airfoil', 0.38, 0.50, -14));
+      }
+
+      selectedId = obstacles[0].id;
+      rasterizeObstacles();
+      updateSelectedCard();
+    }
+
+    function resetTunnel() {
+      loadPreset('single');
+    }
+
+    /* =========================================================================
+       3. MOUSE PICK-AND-PLACE & ROTATION INTERACTION
+       ========================================================================= */
+    canvas.addEventListener('mousedown', (e) => {
+      const px = e.clientX / W;
+      const py = e.clientY / H;
+      for (let k = obstacles.length - 1; k >= 0; k--) {
+        if (pointInObstacle(obstacles[k], px, py)) {
+          draggingObj = obstacles[k];
+          selectedId = draggingObj.id;
+          dragOffset.x = px - draggingObj.nx;
+          dragOffset.y = py - draggingObj.ny;
+          updateSelectedCard();
+          return;
+        }
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      mousePos.x = e.clientX;
+      mousePos.y = e.clientY;
+      if (draggingObj) {
+        draggingObj.nx = Math.max(0.12, Math.min(0.88, (e.clientX / W) - dragOffset.x));
+        draggingObj.ny = Math.max(0.14, Math.min(0.86, (e.clientY / H) - dragOffset.y));
+        rasterizeObstacles();
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      draggingObj = null;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      const px = e.clientX / W;
+      const py = e.clientY / H;
+      for (let k = obstacles.length - 1; k >= 0; k--) {
+        if (pointInObstacle(obstacles[k], px, py)) {
+          selectedId = obstacles[k].id;
+          rotateSelectedShape(e.deltaY > 0 ? 8 : -8);
+          return;
+        }
+      }
+    });
+
+    /* =========================================================================
+       4. HUD CONTROLS & LAYER TOGGLES
+       ========================================================================= */
+    const state = {
+      paused: false,
+      windSpeed: 24,
+      smokeStreams: 18,
+      viscosity: 0.00015,
+      particleCount: 520,
+      dottedParticles: true,
+      layers: {
+        particles: true,
+        smoke: true,
+        pressure: true,
+        vectors: true,
+        forces: true
+      }
+    };
+
+    // High-visibility Lagrangian Tracer Particles carried by the fluid velocity field
+    let tracerParticles = [];
+
+    function createTracerParticle(fullSpread = true) {
+      return {
+        x: fullSpread ? Math.random() : (0.004 + Math.random() * 0.02),
+        y: 0.04 + Math.random() * 0.92,
+        px: 0,
+        py: 0,
+        radius: Math.random() > 0.72 ? 2.4 : 1.7,
+        life: 0.3 + Math.random() * 0.7
+      };
+    }
+
+    function resetParticles(fullSpread = true) {
+      tracerParticles = Array.from({ length: state.particleCount }, () => {
+        const pt = createTracerParticle(fullSpread);
+        pt.px = pt.x;
+        pt.py = pt.y;
+        return pt;
+      });
+    }
+
+    function onParticleDensityChange() {
+      const targetCount = parseInt(document.getElementById('sliderParticleDensity').value, 10);
+      state.particleCount = targetCount;
+      document.getElementById('lblParticleDensity').textContent = `${targetCount} DOTS`;
+
+      if (tracerParticles.length < targetCount) {
+        const toAdd = targetCount - tracerParticles.length;
+        for (let i = 0; i < toAdd; i++) {
+          const pt = createTracerParticle(true);
+          pt.px = pt.x;
+          pt.py = pt.y;
+          tracerParticles.push(pt);
+        }
+      } else if (tracerParticles.length > targetCount) {
+        tracerParticles.length = targetCount;
+      }
+    }
+
+    function toggleParticleStyle() {
+      state.dottedParticles = !state.dottedParticles;
+      const btn = document.getElementById('visDotted');
+      btn.textContent = state.dottedParticles ? 'STYLE: DOTTED' : 'STYLE: STREAKS';
+      btn.classList.toggle('active', state.dottedParticles);
+    }
+
+    function toggleSimPause() {
+      state.paused = !state.paused;
+      const btn = document.getElementById('btnPauseSim');
+      btn.textContent = state.paused ? '▶ RESUME' : '❚❚ PAUSE';
+      btn.classList.toggle('active', state.paused);
+    }
+
+    function onTunnelParamChange() {
+      state.windSpeed = parseInt(document.getElementById('sliderWindSpeed').value, 10);
+      state.smokeStreams = parseInt(document.getElementById('sliderSmoke').value, 10);
+      const viscSlider = parseInt(document.getElementById('sliderVisc').value, 10);
+      state.viscosity = (viscSlider / 100) * 0.0025;
+
+      document.getElementById('lblWindSpeed').textContent = state.windSpeed.toFixed(1) + ' m/s';
+      document.getElementById('lblSmokeDensity').textContent = `${state.smokeStreams} STREAMS`;
+      document.getElementById('lblViscosity').textContent =
+        viscSlider < 25 ? 'LOW (TURBULENT)' : (viscSlider < 65 ? 'MEDIUM (AIR)' : 'HIGH (SYRUP)');
+    }
+
+    function toggleLayer(layerKey) {
+      state.layers[layerKey] = !state.layers[layerKey];
+      const mapIds = {
+        particles: 'visParticles',
+        smoke: 'visSmoke',
+        pressure: 'visPressure',
+        vectors: 'visVectors',
+        forces: 'visForces'
+      };
+      document.getElementById(mapIds[layerKey]).classList.toggle('active', state.layers[layerKey]);
+    }
+
+    function updateSelectedCard() {
+      const obj = obstacles.find(o => o.id === selectedId);
+      if (!obj) {
+        document.getElementById('selShapeName').textContent = 'NO BLOCK SELECTED';
+        document.getElementById('selShapeAngle').textContent = '--';
+        return;
+      }
+      document.getElementById('selShapeName').textContent = obj.label;
+      document.getElementById('selShapeAngle').textContent = `${Math.round(obj.angleDeg)}°`;
+    }
+
+    /* =========================================================================
+       5. FLUID SOLVER KERNEL (BOUNDARIES, PROJECTION, ADVECTION)
+       ========================================================================= */
+    function setBoundary(b, x) {
+      for (let j = 1; j <= NY; j++) {
+        x[IX(0, j)] = b === 1 ? -x[IX(1, j)] : x[IX(1, j)];
+        x[IX(NX + 1, j)] = x[IX(NX, j)]; // Open outflow on right wall
+      }
+      for (let i = 1; i <= NX; i++) {
+        x[IX(i, 0)] = b === 2 ? -x[IX(i, 1)] : x[IX(i, 1)];
+        x[IX(i, NY + 1)] = b === 2 ? -x[IX(i, NY)] : x[IX(i, NY)];
+      }
+
+      // Enforce zero normal velocity & zero density inside placed solid blocks
+      for (let j = 1; j <= NY; j++) {
+        for (let i = 1; i <= NX; i++) {
+          if (solid[IX(i, j)] === 1) {
+            x[IX(i, j)] = 0;
+          }
+        }
+      }
+    }
+
+    function diffuse(b, x, x0, diff, dt) {
+      const a = dt * diff * NX * NY;
+      if (a <= 0.000001) {
+        x.set(x0);
+        return;
+      }
+      const invC = 1.0 / (1 + 4 * a);
+      for (let k = 0; k < 10; k++) {
+        for (let j = 1; j <= NY; j++) {
+          for (let i = 1; i <= NX; i++) {
+            if (solid[IX(i, j)] === 1) continue;
+            x[IX(i, j)] = (x0[IX(i, j)] + a * (
+              x[IX(i - 1, j)] + x[IX(i + 1, j)] +
+              x[IX(i, j - 1)] + x[IX(i, j + 1)]
+            )) * invC;
+          }
+        }
+        setBoundary(b, x);
+      }
+    }
+
+    function advect(b, d, d0, velU, velV, dt) {
+      const dt0X = dt * NX;
+      const dt0Y = dt * NY;
+      for (let j = 1; j <= NY; j++) {
+        for (let i = 1; i <= NX; i++) {
+          if (solid[IX(i, j)] === 1) {
+            d[IX(i, j)] = 0;
+            continue;
+          }
+          let x = i - dt0X * velU[IX(i, j)];
+          let y = j - dt0Y * velV[IX(i, j)];
+
+          if (x < 0.5) x = 0.5;
+          if (x > NX + 0.5) x = NX + 0.5;
+          const i0 = Math.floor(x);
+          const i1 = i0 + 1;
+
+          if (y < 0.5) y = 0.5;
+          if (y > NY + 0.5) y = NY + 0.5;
+          const j0 = Math.floor(y);
+          const j1 = j0 + 1;
+
+          const s1 = x - i0;
+          const s0 = 1 - s1;
+          const t1 = y - j0;
+          const t0 = 1 - t1;
+
+          d[IX(i, j)] =
+            s0 * (t0 * d0[IX(i0, j0)] + t1 * d0[IX(i0, j1)]) +
+            s1 * (t0 * d0[IX(i1, j0)] + t1 * d0[IX(i1, j1)]);
+        }
+      }
+      setBoundary(b, d);
+    }
+
+    function project(velU, velV, press, divField) {
+      const h = 1.0 / NX;
+      for (let j = 1; j <= NY; j++) {
+        for (let i = 1; i <= NX; i++) {
+          if (solid[IX(i, j)] === 1) {
+            divField[IX(i, j)] = 0;
+            press[IX(i, j)] = 0;
+            continue;
+          }
+          const uR = solid[IX(i + 1, j)] ? 0 : velU[IX(i + 1, j)];
+          const uL = solid[IX(i - 1, j)] ? 0 : velU[IX(i - 1, j)];
+          const vT = solid[IX(i, j + 1)] ? 0 : velV[IX(i, j + 1)];
+          const vB = solid[IX(i, j - 1)] ? 0 : velV[IX(i, j - 1)];
+
+          divField[IX(i, j)] = -0.5 * h * (uR - uL + vT - vB);
+          press[IX(i, j)] = 0;
+        }
+      }
+      setBoundary(0, divField);
+      setBoundary(0, press);
+
+      // Gauss-Seidel Pressure Poisson Relaxation
+      for (let k = 0; k < 22; k++) {
+        for (let j = 1; j <= NY; j++) {
+          for (let i = 1; i <= NX; i++) {
+            if (solid[IX(i, j)] === 1) continue;
+            let count = 0;
+            let sumP = 0;
+            if (!solid[IX(i - 1, j)]) { sumP += press[IX(i - 1, j)]; count++; }
+            if (!solid[IX(i + 1, j)]) { sumP += press[IX(i + 1, j)]; count++; }
+            if (!solid[IX(i, j - 1)]) { sumP += press[IX(i, j - 1)]; count++; }
+            if (!solid[IX(i, j + 1)]) { sumP += press[IX(i, j + 1)]; count++; }
+            if (count > 0) {
+              press[IX(i, j)] = (divField[IX(i, j)] + sumP) / count;
+            }
+          }
+        }
+        setBoundary(0, press);
+      }
+
+      // Subtract Pressure Gradient to make velocity field divergence-free
+      for (let j = 1; j <= NY; j++) {
+        for (let i = 1; i <= NX; i++) {
+          if (solid[IX(i, j)] === 1) {
+            velU[IX(i, j)] = 0;
+            velV[IX(i, j)] = 0;
+            continue;
+          }
+          const pL = solid[IX(i - 1, j)] ? press[IX(i, j)] : press[IX(i - 1, j)];
+          const pR = solid[IX(i + 1, j)] ? press[IX(i, j)] : press[IX(i + 1, j)];
+          const pB = solid[IX(i, j - 1)] ? press[IX(i, j)] : press[IX(i, j - 1)];
+          const pT = solid[IX(i, j + 1)] ? press[IX(i, j)] : press[IX(i, j + 1)];
+
+          velU[IX(i, j)] -= 0.5 * (pR - pL) * NX;
+          velV[IX(i, j)] -= 0.5 * (pT - pB) * NY;
+        }
+      }
+      setBoundary(1, velU);
+      setBoundary(2, velV);
+    }
+
+    function stepFluid(dt, elapsed) {
+      // Run 2 fast solver sub-steps per frame so airflow crosses the tunnel rapidly
+      const subSteps = 2;
+      const subDt = dt * 1.45;
+      const inletVel = (state.windSpeed / 35) * 2.85;
+      const streamStep = Math.max(2, Math.floor((NY - 8) / state.smokeStreams));
+
+      for (let step = 0; step < subSteps; step++) {
+        // 1. Inject Continuous High-Speed Wind Tunnel Inlet Stream on Left Boundary
+        for (let j = 3; j <= NY - 2; j++) {
+          if (solid[IX(1, j)] === 0) {
+            u[IX(1, j)] = inletVel;
+            u[IX(2, j)] = inletVel;
+            // Subtle micro-perturbation to trigger realistic Karman vortex shedding behind flat faces
+            v[IX(1, j)] = Math.sin(elapsed * 6.5 + j * 0.35) * 0.022 * inletVel;
+          }
+          if (inletVel > 0.02 && (j % streamStep === 0 || j % streamStep === 1)) {
+            smoke[IX(1, j)] = 1.0;
+            smoke[IX(2, j)] = 0.95;
+          } else {
+            smoke[IX(1, j)] *= 0.85;
+          }
+        }
+
+        // 2. Velocity Step (Diffusion -> Projection -> Self-Advection -> Projection)
+        uPrev.set(u);
+        vPrev.set(v);
+        diffuse(1, u, uPrev, state.viscosity, subDt);
+        diffuse(2, v, vPrev, state.viscosity, subDt);
+        project(u, v, p, div);
+
+        uPrev.set(u);
+        vPrev.set(v);
+        advect(1, u, uPrev, uPrev, vPrev, subDt);
+        advect(2, v, vPrev, uPrev, vPrev, subDt);
+        project(u, v, p, div);
+
+        // 3. Smoke Dye Advection & Gentle Dissipation
+        smokePrev.set(smoke);
+        advect(0, smoke, smokePrev, u, v, subDt);
+        for (let k = 0; k < smoke.length; k++) {
+          smoke[k] *= 0.9975;
+        }
+      }
+
+      // 3B. Advect Glowing Lagrangian Air Particles through the velocity field
+      if (state.windSpeed > 0.2) {
+        tracerParticles.forEach((pt) => {
+          pt.px = pt.x;
+          pt.py = pt.y;
+
+          const gi = Math.max(1, Math.min(NX, Math.floor(pt.x * NX) + 1));
+          const gj = Math.max(1, Math.min(NY, Math.floor(pt.y * NY) + 1));
+          const idx = IX(gi, gj);
+
+          if (solid[idx] === 1 || pt.x >= 0.995 || pt.y <= 0.01 || pt.y >= 0.99) {
+            pt.x = 0.004 + Math.random() * 0.018;
+            pt.y = 0.04 + Math.random() * 0.92;
+            pt.px = pt.x;
+            pt.py = pt.y;
+            return;
+          }
+
+          // Bilinear-like local velocity lookup + minimum inlet carry speed
+          const vx = Math.max(inletVel * 0.28, u[idx]);
+          const vy = v[idx];
+          pt.x += vx * dt * 0.62;
+          pt.y += vy * dt * 0.62 * (W / H);
+
+          // If particle hits a solid cell after moving, nudge or respawn cleanly at inlet
+          const nGi = Math.max(1, Math.min(NX, Math.floor(pt.x * NX) + 1));
+          const nGj = Math.max(1, Math.min(NY, Math.floor(pt.y * NY) + 1));
+          if (solid[IX(nGi, nGj)] === 1) {
+            pt.x = 0.004 + Math.random() * 0.018;
+            pt.y = 0.04 + Math.random() * 0.92;
+            pt.px = pt.x;
+            pt.py = pt.y;
+          }
+        });
+      }
+
+      // 4. Integrate Surface Pressure around Each Obstacle to Compute Real-Time Drag & Lift
+      const windScale = (state.windSpeed / 18);
+      obstacles.forEach((obj) => {
+        let sumFx = 0;
+        let sumFy = 0;
+        let frontPressSum = 0;
+        let frontSamples = 0;
+        let wakePressSum = 0;
+        let wakeSamples = 0;
+
+        const minI = Math.max(2, Math.floor((obj.nx - obj.nw) * NX));
+        const maxI = Math.min(NX - 1, Math.ceil((obj.nx + obj.nw) * NX));
+        const minJ = Math.max(2, Math.floor((obj.ny - obj.nh) * NY));
+        const maxJ = Math.min(NY - 1, Math.ceil((obj.ny + obj.nh) * NY));
+
+        for (let j = minJ; j <= maxJ; j++) {
+          for (let i = minI; i <= maxI; i++) {
+            if (solid[IX(i, j)] !== 1) continue;
+            // Check exposed fluid neighbor faces
+            if (solid[IX(i - 1, j)] === 0) {
+              const pVal = p[IX(i - 1, j)];
+              sumFx += pVal;
+              frontPressSum += pVal;
+              frontSamples++;
+            }
+            if (solid[IX(i + 1, j)] === 0) {
+              const pVal = p[IX(i + 1, j)];
+              sumFx -= pVal;
+              wakePressSum += pVal;
+              wakeSamples++;
+            }
+            if (solid[IX(i, j - 1)] === 0) {
+              sumFy += p[IX(i, j - 1)];
+            }
+            if (solid[IX(i, j + 1)] === 0) {
+              sumFy -= p[IX(i, j + 1)];
+            }
+          }
+        }
+
+        const rawDrag = Math.max(0, sumFx * 42 * windScale * windScale);
+        const rawLift = -sumFy * 48 * windScale * windScale;
+        obj.dragN = obj.dragN * 0.8 + rawDrag * 0.2;
+        obj.liftN = obj.liftN * 0.8 + rawLift * 0.2;
+        obj.frontP = frontSamples > 0 ? (frontPressSum / frontSamples) * 18 : 0;
+        obj.wakeP = wakeSamples > 0 ? (wakePressSum / wakeSamples) * 18 : 0;
+      });
+    }
+
+    /* =========================================================================
+       6. HIGH-CONTRAST CYBERPUNK RENDERER & TELEMETRY HUD SYNC
+       ========================================================================= */
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d');
+
+    function renderFluidAndBlocks() {
+      ctx.clearRect(0, 0, W, H);
+
+      // Render Pressure & Smoke Field via Pixel Buffer
+      if (offCanvas.width !== NX || offCanvas.height !== NY) {
+        offCanvas.width = NX;
+        offCanvas.height = NY;
+      }
+      const imgData = offCtx.createImageData(NX, NY);
+      const data = imgData.data;
+
+      for (let j = 1; j <= NY; j++) {
+        for (let i = 1; i <= NX; i++) {
+          const idx = IX(i, j);
+          const pix = ((j - 1) * NX + (i - 1)) * 4;
+
+          if (solid[idx] === 1) {
+            data[pix] = 10;
+            data[pix + 1] = 22;
+            data[pix + 2] = 34;
+            data[pix + 3] = 255;
+            continue;
+          }
+
+          let r = 5, g = 9, b = 15;
+
+          // Pressure Field Heatmap (Amber = High Stagnation Pressure, Magenta = Low Wake Suction)
+          if (state.layers.pressure) {
+            const pVal = p[idx] * 28;
+            if (pVal > 0.02) {
+              const intensity = Math.min(1, pVal);
+              r += intensity * 145;
+              g += intensity * 85;
+            } else if (pVal < -0.02) {
+              const intensity = Math.min(1, -pVal);
+              r += intensity * 130;
+              b += intensity * 115;
+            }
+          }
+
+          // Luminous Cyan Smoke Streamlines
+          if (state.layers.smoke) {
+            const sVal = Math.min(1, smoke[idx] * 1.35);
+            const speedMag = Math.hypot(u[idx], v[idx]);
+            const speedBoost = Math.min(1, speedMag * 0.85);
+            r += sVal * (25 + speedBoost * 180);
+            g += sVal * (215 + speedBoost * 40);
+            b += sVal * 255;
+          }
+
+          data[pix] = Math.min(255, r);
+          data[pix + 1] = Math.min(255, g);
+          data[pix + 2] = Math.min(255, b);
+          data[pix + 3] = 255;
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offCanvas, 0, 0, W, H);
+      ctx.restore();
+
+      // Render Glowing Air Tracer Particles (Dotted Mode or Motion Streaks)
+      if (state.layers.particles) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        tracerParticles.forEach((pt) => {
+          const x1 = pt.px * W;
+          const y1 = pt.py * H;
+          const x2 = pt.x * W;
+          const y2 = pt.y * H;
+
+          const gi = Math.max(1, Math.min(NX, Math.floor(pt.x * NX) + 1));
+          const gj = Math.max(1, Math.min(NY, Math.floor(pt.y * NY) + 1));
+          const spd = Math.hypot(u[IX(gi, gj)], v[IX(gi, gj)]);
+
+          // Color shifts from Cyan (normal) -> Bright Emerald/White (Venturi high speed) -> Magenta (wake swirl)
+          let dotColor = '#1be7ff';
+          let strokeColor = 'rgba(27, 231, 255, 0.85)';
+          if (spd > 2.3) {
+            dotColor = '#00ff9d';
+            strokeColor = 'rgba(0, 255, 157, 0.92)';
+          } else if (Math.abs(v[IX(gi, gj)]) > 0.45) {
+            dotColor = '#ff47b6';
+            strokeColor = 'rgba(255, 71, 182, 0.88)';
+          }
+
+          if (state.dottedParticles) {
+            // Crisp LED-style glowing circular air particle dots
+            ctx.fillStyle = dotColor;
+            ctx.beginPath();
+            ctx.arc(x2, y2, pt.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (spd > 2.1) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(x2 - 0.8, y2 - 0.8, 1.6, 1.6);
+            }
+          } else {
+            if (Math.abs(x2 - x1) > W * 0.2) return;
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.fillStyle = dotColor;
+            ctx.fillRect(x2 - 1.3, y2 - 1.3, 2.6, 2.6);
+          }
+        });
+        ctx.restore();
+      }
+
+      // Optional Velocity Vector Arrows Grid
+      if (state.layers.vectors) {
+        const stepI = 6;
+        const stepJ = 5;
+        ctx.strokeStyle = 'rgba(27, 231, 255, 0.36)';
+        ctx.lineWidth = 1;
+        for (let j = 3; j <= NY - 2; j += stepJ) {
+          for (let i = 3; i <= NX - 2; i += stepI) {
+            const idx = IX(i, j);
+            if (solid[idx] === 1) continue;
+            const vx = u[idx];
+            const vy = v[idx];
+            const spd = Math.hypot(vx, vy);
+            if (spd < 0.04) continue;
+
+            const sx = ((i - 0.5) / NX) * W;
+            const sy = ((j - 0.5) / NY) * H;
+            const len = Math.min(22, spd * 16);
+            const ang = Math.atan2(vy, vx);
+
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw Pick-and-Place Solid Blocks & Aerodynamic Force Arrows
+      obstacles.forEach((obj) => {
+        const cx = obj.nx * W;
+        const cy = obj.ny * H;
+        const bw = obj.nw * W;
+        const bh = obj.nh * H;
+        const isSel = obj.id === selectedId;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((obj.angleDeg * Math.PI) / 180);
+
+        ctx.fillStyle = isSel ? 'rgba(18, 38, 54, 0.95)' : 'rgba(12, 24, 36, 0.92)';
+        ctx.strokeStyle = isSel ? '#00ff9d' : '#1be7ff';
+        ctx.lineWidth = isSel ? 2.5 : 1.8;
+
+        ctx.beginPath();
+        if (obj.type === 'cylinder') {
+          const r = Math.min(bw, bh) * 0.5;
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+        } else if (obj.type === 'wedge') {
+          ctx.moveTo(-bw * 0.5, 0);
+          ctx.lineTo(bw * 0.5, -bh * 0.5);
+          ctx.lineTo(bw * 0.5, bh * 0.5);
+          ctx.closePath();
+        } else if (obj.type === 'airfoil') {
+          ctx.moveTo(-bw * 0.5, 0);
+          ctx.quadraticCurveTo(-bw * 0.15, -bh * 0.85, bw * 0.5, 0);
+          ctx.quadraticCurveTo(-bw * 0.15, bh * 0.55, -bw * 0.5, 0);
+          ctx.closePath();
+        } else {
+          ctx.rect(-bw * 0.5, -bh * 0.5, bw, bh);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        // Center Pick Handle Reticle
+        ctx.fillStyle = isSel ? '#00ff9d' : '#1be7ff';
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+
+        // Draw Live Drag (Magenta) & Lift (Emerald) Force Vectors on Block
+        if (state.layers.forces && state.windSpeed > 0.5) {
+          if (obj.dragN > 0.2) {
+            const dLen = Math.min(110, 16 + obj.dragN * 2.2);
+            drawForceArrow(cx, cy, cx + dLen, cy, '#ff47b6', `Fd ${obj.dragN.toFixed(1)}N`);
+          }
+          if (Math.abs(obj.liftN) > 0.3) {
+            const lLen = Math.max(-95, Math.min(95, -obj.liftN * 2.2));
+            drawForceArrow(cx, cy, cx, cy + lLen, '#00ff9d', `Fl ${obj.liftN.toFixed(1)}N`);
+          }
+        }
+      });
+
+      // Update Selected Block Telemetry HUD
+      const selObj = obstacles.find(o => o.id === selectedId);
+      if (selObj) {
+        document.getElementById('telDragForce').textContent = selObj.dragN.toFixed(1) + ' N';
+        document.getElementById('telLiftForce').textContent =
+          (selObj.liftN >= 0 ? '+' : '') + selObj.liftN.toFixed(1) + ' N';
+        document.getElementById('telFrontPress').textContent =
+          (selObj.frontP >= 0 ? '+' : '') + selObj.frontP.toFixed(2) + ' P';
+        document.getElementById('telWakePress').textContent =
+          (selObj.wakeP >= 0 ? '+' : '') + selObj.wakeP.toFixed(2) + ' P';
+      }
+
+      // Update Cursor Airflow Probe
+      const pi = Math.max(1, Math.min(NX, Math.floor((mousePos.x / W) * NX) + 1));
+      const pj = Math.max(1, Math.min(NY, Math.floor((mousePos.y / H) * NY) + 1));
+      const pIdx = IX(pi, pj);
+      const localVelMs = (Math.hypot(u[pIdx], v[pIdx]) / 1.45) * 35;
+      const localPressPa = p[pIdx] * 120;
+      document.getElementById('probeVel').textContent =
+        solid[pIdx] ? 'SOLID' : `${localVelMs.toFixed(1)} m/s`;
+      document.getElementById('probePress').textContent =
+        solid[pIdx] ? 'WALL' : `${localPressPa >= 0 ? '+' : ''}${localPressPa.toFixed(1)} Pa`;
+    }
+
+    function drawForceArrow(x1, y1, x2, y2, color, label) {
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - 9 * Math.cos(ang - 0.4), y2 - 9 * Math.sin(ang - 0.4));
+      ctx.lineTo(x2 - 9 * Math.cos(ang + 0.4), y2 - 9 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.fillText(label, x2 + 6, y2 - 4);
+      ctx.restore();
+    }
+
+    /* =========================================================================
+       7. INITIALIZE & MAIN LOOP
+       ========================================================================= */
+    let lastTime = performance.now();
+    window.onload = function () {
+      document.getElementById('sliderWindSpeed').value = state.windSpeed;
+      resetParticles(true);
+      loadPreset('single');
+      onTunnelParamChange();
+
+      // Pre-warm the tunnel for 35 steps on startup so airflow is immediately established
+      for (let w = 0; w < 35; w++) {
+        stepFluid(0.025, w * 0.025);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.033, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!state.paused) {
+          stepFluid(dt, now / 1000);
+        }
+        renderFluidAndBlocks();
+      }
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
