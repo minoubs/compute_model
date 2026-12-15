@@ -1,0 +1,1905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Introduction to Computational Modelling</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Press+Start+2P&family=Space+Grotesk:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #06090e;
+      --accent: #1be7ff;
+      --accent-dim: rgba(27, 231, 255, 0.16);
+      --accent-glow: rgba(27, 231, 255, 0.35);
+      --border: rgba(27, 231, 255, 0.32);
+      --text: #eafcff;
+      --muted: #7aa3b2;
+      --card-bg: rgba(8, 16, 24, 0.86);
+    }
+
+    body.theme-magenta {
+      --accent: #ff47b6;
+      --accent-dim: rgba(255, 71, 182, 0.18);
+      --accent-glow: rgba(255, 71, 182, 0.38);
+      --border: rgba(255, 71, 182, 0.38);
+      --text: #fff0f9;
+      --muted: #b87da0;
+      --card-bg: rgba(22, 9, 18, 0.88);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', sans-serif;
+      transition: color 0.45s ease;
+    }
+
+    /* Halftone LED Matrix & Radial Vignette */
+    .led-matrix {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image:
+        radial-gradient(circle at 50% 48%, var(--accent-dim) 0%, rgba(6, 9, 14, 0.94) 68%),
+        radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+      background-size: 100% 100%, 6px 6px;
+      transition: background 0.5s ease;
+      pointer-events: none;
+    }
+
+    .led-scan-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-image: radial-gradient(var(--accent) 1px, transparent 1px);
+      background-size: 12px 12px;
+      opacity: 0.07;
+      mask-image: radial-gradient(circle at 50% 48%, black 15%, transparent 72%);
+      -webkit-mask-image: radial-gradient(circle at 50% 48%, black 15%, transparent 72%);
+      animation: pulseMatrix 4.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes pulseMatrix {
+      0%, 100% { opacity: 0.06; transform: scale(1); }
+      50% { opacity: 0.13; transform: scale(1.015); }
+    }
+
+    #sparkCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Persistent HUD Chrome */
+    .hud-btn {
+      position: fixed;
+      z-index: 50;
+      width: 38px;
+      height: 38px;
+      background: rgba(6, 9, 14, 0.85);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 14px var(--accent-glow), inset 0 0 8px var(--accent-dim);
+      transform: translateY(-1px);
+    }
+
+    .hud-btn:active {
+      transform: translateY(1px);
+    }
+
+    #btnHome { top: 22px; left: 24px; width: 42px; height: 42px; }
+    #btnLaunchDroneTop {
+      top: 22px;
+      left: 78px;
+      width: auto;
+      height: 42px;
+      padding: 0 14px;
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      gap: 7px;
+      text-decoration: none;
+    }
+    #btnAudio { top: 22px; right: 68px; }
+    #btnFullscreen { top: 22px; right: 24px; }
+    #btnPrev { bottom: 22px; left: 24px; width: 42px; height: 42px; }
+    #btnNext { bottom: 22px; right: 24px; width: 42px; height: 42px; }
+
+    /* Bottom Pagination Dots */
+    .pagination-bar {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 6px 14px;
+    }
+
+    .page-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+    }
+
+    .page-dot:hover {
+      background: var(--accent);
+      transform: scale(1.3);
+    }
+
+    .page-dot.active {
+      width: 14px;
+      height: 14px;
+      border-radius: 2px;
+      background: transparent;
+      border: 1px solid var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+
+    .page-dot.active::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      background: var(--accent);
+    }
+
+    /* Slide Stage */
+    #stage {
+      position: relative;
+      z-index: 10;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 74px 86px 78px 86px;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      max-width: 1200px;
+      height: 100%;
+      flex-direction: column;
+      justify-content: center;
+      animation: slideEnter 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    @keyframes slideEnter {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Typography Helpers */
+    .kicker {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .title-xl {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: clamp(32px, 4.2vw, 56px);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+
+    .title-lg {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: clamp(26px, 3vw, 40px);
+      font-weight: 700;
+      line-height: 1.12;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+
+    .pixel-num {
+      font-family: 'VT323', monospace;
+      color: var(--accent);
+      line-height: 0.9;
+      text-shadow: 0 0 18px var(--accent-glow);
+    }
+
+    .pixel-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      background: var(--accent);
+      color: #06090e;
+      display: inline-block;
+      letter-spacing: 0.04em;
+    }
+
+    .subtitle {
+      font-size: clamp(15px, 1.35vw, 19px);
+      color: var(--accent);
+      line-height: 1.45;
+      max-width: 760px;
+    }
+
+    /* Isometric 3D Extruded Cards */
+    .iso-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+      margin-top: 28px;
+    }
+
+    .iso-card {
+      position: relative;
+      z-index: 1;
+      background: var(--card-bg);
+      border: 1px solid var(--accent);
+      padding: 20px 18px 22px 18px;
+      cursor: pointer;
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+
+    .slide.active .iso-card {
+      animation: cardStagger 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .slide.active .iso-card:nth-child(1) { animation-delay: 0.05s; }
+    .slide.active .iso-card:nth-child(2) { animation-delay: 0.12s; }
+    .slide.active .iso-card:nth-child(3) { animation-delay: 0.19s; }
+    .slide.active .iso-card:nth-child(4) { animation-delay: 0.26s; }
+
+    @keyframes cardStagger {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .iso-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 1px solid var(--accent);
+      transform: translate(8px, 8px);
+      z-index: -1;
+      opacity: 0.55;
+      transition: all 0.25s ease;
+    }
+
+    .iso-card.featured {
+      transform: translate(-4px, -6px) !important;
+      background: #081520;
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 24px var(--accent-glow), inset 0 0 18px rgba(27, 231, 255, 0.14);
+    }
+
+    .iso-card.featured::before {
+      background: transparent;
+      border: 1px solid var(--accent);
+      opacity: 0.9;
+      transform: translate(8px, 8px);
+    }
+
+    .iso-card.featured .iso-rank {
+      background: var(--accent);
+      color: #06090e;
+    }
+
+    .iso-card.featured h3 {
+      color: var(--accent);
+      text-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .iso-card.featured p {
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    .iso-card.featured .iso-metric {
+      color: #00ff9d;
+      text-shadow: 0 0 10px rgba(0, 255, 157, 0.4);
+    }
+
+    .iso-card.featured .hud-panel {
+      background: rgba(6, 9, 14, 0.92);
+      border-color: var(--accent);
+    }
+
+    .iso-card.featured .hud-panel p {
+      color: #eafcff;
+      font-weight: 400;
+    }
+
+    .iso-rank {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--accent);
+      color: #06090e;
+      padding: 3px 8px;
+      display: inline-block;
+      margin-bottom: 14px;
+    }
+
+    .iso-card h3 {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .iso-card p {
+      font-size: 13.5px;
+      color: #9ec5d3;
+      line-height: 1.45;
+    }
+
+    .iso-metric {
+      margin-top: 14px;
+      font-family: 'VT323', monospace;
+      font-size: 26px;
+      color: var(--accent);
+    }
+
+    /* Standard Telemetry Content Layout */
+    .split-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 36px;
+      align-items: center;
+      margin-top: 18px;
+    }
+
+    .info-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .hud-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 16px 20px;
+      position: relative;
+    }
+
+    .hud-panel-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-panel p, .hud-panel li {
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: #d6eff7;
+    }
+
+    .hud-panel.example-box {
+      border-left: 3px solid var(--accent);
+      background: linear-gradient(90deg, var(--accent-dim) 0%, rgba(8, 16, 24, 0.9) 100%);
+    }
+
+    .visual-stage {
+      background: rgba(5, 11, 17, 0.92);
+      border: 1px solid var(--accent);
+      padding: 20px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 330px;
+      box-shadow: inset 0 0 28px rgba(27, 231, 255, 0.08);
+    }
+
+    /* Corner L-Bracket Reticle */
+    .l-brackets {
+      position: relative;
+    }
+    .l-brackets::before, .l-brackets::after {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: var(--accent);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .l-brackets::before {
+      top: -6px;
+      left: -6px;
+      border-width: 3px 0 0 3px;
+    }
+    .l-brackets::after {
+      bottom: -6px;
+      right: -6px;
+      border-width: 0 3px 3px 0;
+    }
+
+    /* Action Buttons */
+    .cyber-btn {
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 10px 18px;
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cyber-btn:hover, .cyber-btn.active {
+      background: var(--accent);
+      color: #06090e;
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    .cyber-btn.solid {
+      background: var(--accent);
+      color: #06090e;
+      box-shadow: 4px 4px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .cyber-btn.solid:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 6px 6px 0 rgba(255, 255, 255, 0.32);
+    }
+
+    .hero-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .hero-big-num {
+      font-size: clamp(92px, 11vw, 138px);
+    }
+
+    /* Quiz Rows */
+    .quiz-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 13px 18px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .quiz-row:hover {
+      border-color: var(--accent);
+      background: rgba(27, 231, 255, 0.08);
+    }
+
+    .quiz-row.revealed {
+      border-color: var(--accent);
+      box-shadow: 0 0 14px var(--accent-dim);
+    }
+
+    /* Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(27, 231, 255, 0.25);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Summary Grid */
+    .summary-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 44px;
+      align-items: center;
+    }
+
+    .poster-card {
+      background: linear-gradient(155deg, #ff79c9 0%, #c0398c 100%);
+      padding: 22px;
+      position: relative;
+      height: 390px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #06090e;
+      overflow: hidden;
+      box-shadow: 0 0 32px rgba(255, 71, 182, 0.35);
+    }
+
+    .poster-watermark {
+      position: absolute;
+      right: 6px;
+      top: 10px;
+      writing-mode: vertical-rl;
+      font-family: 'VT323', monospace;
+      font-size: 74px;
+      line-height: 0.8;
+      color: rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+    }
+
+    .stat-grid-2col {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 22px 36px;
+      margin-top: 18px;
+    }
+
+    .stat-item label {
+      font-size: 12px;
+      color: var(--accent);
+      display: block;
+      margin-bottom: 4px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .stat-item .val {
+      font-family: 'VT323', monospace;
+      font-size: 46px;
+      line-height: 0.95;
+      color: var(--accent);
+    }
+
+    @media (max-width: 980px) {
+      #stage { padding: 66px 24px 72px 24px; overflow-y: auto; }
+      .split-layout, .summary-layout { grid-template-columns: 1fr; }
+      .iso-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient LED Dot Matrix & Particle Layer -->
+  <div class="led-matrix"></div>
+  <div class="led-scan-overlay"></div>
+  <canvas id="sparkCanvas"></canvas>
+
+  <!-- Persistent HUD Chrome -->
+  <button id="btnHome" class="hud-btn" title="Slide 0: Overview" aria-label="Home">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+      <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+      <line x1="12" y1="22.08" x2="12" y2="12"></line>
+    </svg>
+  </button>
+
+  <a id="btnLaunchDroneTop" class="hud-btn" href="drone_simulator.html" title="Open 3D Hexacopter Physics & Telemetry Simulator">
+    <span>◈</span> LAUNCH 3D DRONE SIM ↗
+  </a>
+
+  <button id="btnAudio" class="hud-btn" title="Toggle Retro HUD Audio" aria-label="Toggle Audio">
+    <svg id="iconAudioOff" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+    <svg id="iconAudioOn" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+  </button>
+
+  <button id="btnFullscreen" class="hud-btn" title="Toggle Fullscreen" aria-label="Fullscreen">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="15 3 21 3 21 9"></polyline>
+      <polyline points="9 21 3 21 3 15"></polyline>
+      <line x1="21" y1="3" x2="14" y2="10"></line>
+      <line x1="3" y1="21" x2="10" y2="14"></line>
+    </svg>
+  </button>
+
+  <button id="btnPrev" class="hud-btn" title="Previous Slide (←)" aria-label="Previous Slide">←</button>
+  <button id="btnNext" class="hud-btn" title="Next Slide (→)" aria-label="Next Slide">→</button>
+
+  <div class="pagination-bar" id="paginationBar"></div>
+
+  <!-- Presentation Stage -->
+  <main id="stage">
+
+    <!-- SLIDE 0: HERO -->
+    <section class="slide active" data-slide="0">
+      <div class="hero-wrap">
+        <div class="kicker"><span>◈</span> COMPUTATIONAL MODELLING &amp; SIMULATION</div>
+        <h1 class="title-xl">INTRODUCTION TO<br>COMPUTATIONAL MODELLING</h1>
+        <div class="hero-top" style="margin-top:16px;">
+          <div class="pixel-num hero-big-num" data-count="4">0</div>
+          <div>
+            <div class="pixel-badge" style="margin-bottom:8px;">CORE PILLARS</div>
+            <p class="subtitle">Why engineers simulate before they build — turning real-world complexity into runnable insight.</p>
+          </div>
+        </div>
+
+        <div class="iso-grid" id="heroCards">
+          <div class="iso-card featured" onclick="selectIsoCard(this, 1)">
+            <span class="iso-rank">#1</span>
+            <h3>Math vs. Code</h3>
+            <p>Closed-form equations vs. step-by-step computer algorithms.</p>
+            <div class="iso-metric">01 → 03</div>
+          </div>
+          <div class="iso-card" onclick="selectIsoCard(this, 4)">
+            <span class="iso-rank">#2</span>
+            <h3>Model Anatomy</h3>
+            <p>Abstraction, dynamic state variables, fixed parameters &amp; assumptions.</p>
+            <div class="iso-metric">04 → 08</div>
+          </div>
+          <div class="iso-card" onclick="selectIsoCard(this, 9)">
+            <span class="iso-rank">#3</span>
+            <h3>Determinism vs. Noise</h3>
+            <p>Exact repeatable trajectories vs. stochastic Monte Carlo runs.</p>
+            <div class="iso-metric">09 → 11</div>
+          </div>
+          <div class="iso-card" onclick="selectIsoCard(this, 12)">
+            <span class="iso-rank">#4</span>
+            <h3>Real-World Simulation</h3>
+            <p>Robotics physics, disease spread &amp; urban traffic optimization.</p>
+            <div class="iso-metric">12 → 15</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 1: MATHEMATICAL MODEL -->
+    <section class="slide" data-slide="1">
+      <div class="kicker"><span>01 //</span> FOUNDATIONS</div>
+      <h2 class="title-lg">MATHEMATICAL MODEL</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>A formal representation of a real-world system written using symbolic equations, functions, and mathematical laws.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Captures exact relationships via algebra and calculus. When a system has few variables and simple interactions, pen-and-paper derivation gives a <strong>closed-form analytical formula</strong> for any future time—but nonlinear interactions quickly make exact equations impossible to solve.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: TWO-BODY ORBIT</div>
+            <p>Newton's Law of Gravitation (<strong>F = G·m₁m₂ / r²</strong>) predicts the Earth–Moon orbit cleanly with a single exact formula.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="pixel-badge" style="position:absolute;top:14px;left:14px;">ANALYTICAL CLOSED-FORM</div>
+          <svg width="260" height="230" viewBox="0 0 260 230">
+            <circle cx="130" cy="115" r="78" fill="none" stroke="rgba(27,231,255,0.28)" stroke-dasharray="4 4" />
+            <circle cx="130" cy="115" r="24" fill="rgba(27,231,255,0.18)" stroke="#1be7ff" stroke-width="2" />
+            <text x="130" y="119" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono" font-size="11">EARTH</text>
+            <g>
+              <animateTransform attributeName="transform" type="rotate" from="0 130 115" to="360 130 115" dur="7s" repeatCount="indefinite" />
+              <line x1="130" y1="115" x2="208" y2="115" stroke="#1be7ff" stroke-width="1" stroke-dasharray="2 2" />
+              <circle cx="208" cy="115" r="9" fill="#1be7ff" />
+              <text x="208" y="99" text-anchor="middle" fill="#1be7ff" font-family="JetBrains Mono" font-size="10">MOON</text>
+            </g>
+          </svg>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:15px;color:var(--accent);margin-top:6px;">
+            F = G · (m₁ · m₂) / r²
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: COMPUTATIONAL MODEL -->
+    <section class="slide" data-slide="2">
+      <div class="kicker"><span>02 //</span> FOUNDATIONS</div>
+      <h2 class="title-lg">COMPUTATIONAL MODEL</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>An algorithmic representation executed step-by-step on a computer through iterative rules and numerical approximation.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Instead of deriving one final formula, a computational model slices time and space into discrete ticks or grids, updating every variable inside loops. This lets us simulate massive, messy, nonlinear systems where thousands of parts interact at once.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: THREE-BODY &amp; CFD WIND TUNNEL</div>
+            <p>Adding the Sun (Three-Body Problem) or simulating millions of colliding air particles over a car wing requires iterative computer simulation.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="pixel-badge" style="position:absolute;top:14px;left:14px;">ITERATIVE CFD AIRFLOW</div>
+          <canvas id="cfdCanvas" width="340" height="230" style="width:100%;max-width:340px;height:230px;"></canvas>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-top:6px;">
+            LOOP: state[t + Δt] = update(state[t])
+          </div>
+          <a href="airflow_simulator.html" class="cyber-btn solid" style="margin-top:12px;text-decoration:none;">
+            LAUNCH 2D CFD WIND TUNNEL ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: SHOWDOWN MATH VS CODE -->
+    <section class="slide" data-slide="3">
+      <div class="kicker"><span>03 //</span> PARADIGM COMPARISON</div>
+      <h2 class="title-lg">SHOWDOWN: ANALYTICAL MATH VS. COMPUTATIONAL CODE</h2>
+      <p class="subtitle" style="margin-top:6px;">Click a column to inspect when engineers rely on pure equations vs. iterative simulations.</p>
+
+      <div class="iso-grid" style="grid-template-columns: repeat(2, 1fr); margin-top:26px;">
+        <div class="iso-card featured" onclick="selectIsoCard(this)">
+          <span class="iso-rank">MODE A // ANALYTICAL</span>
+          <h3>Mathematical Equations</h3>
+          <p style="margin-bottom:12px;">Best for clean, low-variable systems with exact symbolic relationships.</p>
+          <div class="hud-panel" style="padding:12px;margin-top:8px;">
+            <p><strong>Speed:</strong> Instant evaluation at any time <em>t</em><br>
+            <strong>Precision:</strong> 100% exact closed-form result<br>
+            <strong>Scale Limit:</strong> Breaks down on nonlinear &amp; multi-body systems</p>
+          </div>
+          <div class="iso-metric">O(1) FORMULA</div>
+        </div>
+
+        <div class="iso-card" onclick="selectIsoCard(this)">
+          <span class="iso-rank">MODE B // ALGORITHMIC</span>
+          <h3>Computational Simulations</h3>
+          <p style="margin-bottom:12px;">Essential when interactions are nonlinear, chaotic, or large-scale.</p>
+          <div class="hud-panel" style="padding:12px;margin-top:8px;">
+            <p><strong>Speed:</strong> Scales with CPU/GPU steps (Δt)<br>
+            <strong>Precision:</strong> Tunable numerical approximation<br>
+            <strong>Scale Limit:</strong> Handles millions of interacting agents &amp; fluids</p>
+          </div>
+          <div class="iso-metric">∑ Δt STEPS</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: MODEL ABSTRACTION -->
+    <section class="slide" data-slide="4">
+      <div class="kicker"><span>04 //</span> MODEL ANATOMY</div>
+      <h2 class="title-lg">MODEL ABSTRACTION</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>The art of stripping away irrelevant real-world complexity to keep only the features essential to your question.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Including every atom or street curve makes a simulation impossibly slow and unreadable. Abstraction chooses the right <strong>resolution</strong>—deciding what to keep, what to group, and what to ignore.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: MUMBAI SUBURBAN RAIL MAP</div>
+            <p>Ignores physical street geography and building heights, keeping only stations and line connections so commuters navigate effortlessly.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div style="display:flex;gap:10px;margin-bottom:14px;">
+            <button class="cyber-btn active" id="btnMapAbstract" onclick="toggleMapMode('abstract')">ABSTRACTED METRO GRAPH</button>
+            <button class="cyber-btn" id="btnMapRaw" onclick="toggleMapMode('raw')">RAW GEOGRAPHY</button>
+          </div>
+          <svg id="mapSvg" width="380" height="245" viewBox="0 0 420 270" style="width:100%;max-width:390px;height:auto;"></svg>
+          <div id="mapCaption" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent);margin-top:8px;">
+            HIGH ABSTRACTION: Topology preserved, noise removed.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: STATE VARIABLES -->
+    <section class="slide" data-slide="5">
+      <div class="kicker"><span>05 //</span> MODEL ANATOMY</div>
+      <h2 class="title-lg">STATE VARIABLES</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>Dynamic quantities inside a model whose values change continuously or step-by-step as the simulation runs.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>State variables represent the live <strong>"memory"</strong> of the system at any instant. Every simulation tick reads current state values and computes their updated values for the next tick.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: DRONE FLIGHT TELEMETRY</div>
+            <p>Altitude, forward velocity, pitch/roll angles, and remaining battery percentage update every millisecond in flight.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="pixel-badge" style="position:absolute;top:14px;left:14px;">LIVE UAV TELEMETRY</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;margin-top:20px;">
+            <div class="hud-panel">
+              <div class="hud-panel-label">ALTITUDE (Z)</div>
+              <div class="pixel-num" id="telAlt" style="font-size:38px;">42.4 m</div>
+            </div>
+            <div class="hud-panel">
+              <div class="hud-panel-label">VELOCITY (V)</div>
+              <div class="pixel-num" id="telVel" style="font-size:38px;">11.8 m/s</div>
+            </div>
+            <div class="hud-panel">
+              <div class="hud-panel-label">PITCH / ROLL</div>
+              <div class="pixel-num" id="telAtt" style="font-size:38px;">+4.2°</div>
+            </div>
+            <div class="hud-panel">
+              <div class="hud-panel-label">BATTERY SOC</div>
+              <div class="pixel-num" id="telBat" style="font-size:38px;">86.4%</div>
+            </div>
+          </div>
+          <a href="drone_simulator.html" class="cyber-btn solid" style="margin-top:16px;text-decoration:none;">
+            OPEN LIVE 3D HEXACOPTER SIMULATOR ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: PARAMETERS -->
+    <section class="slide" data-slide="6">
+      <div class="kicker"><span>06 //</span> MODEL ANATOMY</div>
+      <h2 class="title-lg">PARAMETERS</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>Fixed numerical constants or configuration settings that govern how a model behaves throughout a simulation run.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Unlike state variables, parameters stay constant during a single run, though engineers tune them <strong>between runs</strong> to test "what-if" hardware or environment configurations.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: DRONE HARDWARE SPECS</div>
+            <p>Total mass (1.6 kg), Motor KV rating (920 KV), propeller thrust factor, and local gravity (9.81 m/s²).</p>
+          </div>
+        </div>
+
+        <div class="visual-stage" style="align-items:stretch;gap:14px;">
+          <div class="pixel-badge" style="align-self:flex-start;">TUNE RUN PARAMETERS</div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:6px;">
+              <span>DRONE MASS (kg)</span><span id="paramMassVal" style="color:var(--accent)">1.6 kg</span>
+            </div>
+            <input type="range" id="paramMass" min="0.8" max="3.2" step="0.1" value="1.6" oninput="updateThrustCalc()" />
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:6px;">
+              <span>MOTOR KV RATING</span><span id="paramKvVal" style="color:var(--accent)">920 KV</span>
+            </div>
+            <input type="range" id="paramKv" min="600" max="1500" step="20" value="920" oninput="updateThrustCalc()" />
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:6px;">
+              <span>GRAVITY (m/s²)</span><span id="paramGravVal" style="color:var(--accent)">9.81 m/s²</span>
+            </div>
+            <input type="range" id="paramGrav" min="1.62" max="11.2" step="0.01" value="9.81" oninput="updateThrustCalc()" />
+          </div>
+          <div class="hud-panel" style="text-align:center;margin-top:4px;">
+            <div class="hud-panel-label" style="justify-content:center;">THRUST-TO-WEIGHT RATIO</div>
+            <div class="pixel-num" id="twrOutput" style="font-size:42px;">2.14 : 1 [STABLE]</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: ASSUMPTIONS -->
+    <section class="slide" data-slide="7">
+      <div class="kicker"><span>07 //</span> MODEL ANATOMY</div>
+      <h2 class="title-lg">ASSUMPTIONS</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>Explicit simplifications or boundary conditions assumed to be true so the model can be constructed and solved.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Assumptions define the <strong>safe operating zone</strong> of a model. Knowing your assumptions tells you exactly when a simulation's predictions stop matching reality.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: ZERO AIR DRAG IN PROJECTILES</div>
+            <p>Ignoring air resistance works well for tossing a heavy cricket ball, but fails completely for a lightweight feather.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div style="display:flex;gap:10px;margin-bottom:12px;">
+            <button class="cyber-btn active" id="btnDragOff" onclick="setDragMode(false)">ASSUMPTION: DRAG = 0</button>
+            <button class="cyber-btn" id="btnDragOn" onclick="setDragMode(true)">REALITY: AIR DRAG ON</button>
+          </div>
+          <canvas id="projCanvas" width="340" height="190" style="width:100%;max-width:340px;height:190px;"></canvas>
+          <div id="projStatus" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent);margin-top:8px;">
+            IDEAL VACUUM: Cricket ball &amp; feather follow identical parabola.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: LIVE CHALLENGE #1 — SPOT THE FLAW -->
+    <section class="slide" data-slide="8">
+      <div class="kicker"><span>08 //</span> AUDIENCE DIAGNOSTIC CHALLENGE #1</div>
+      <h2 class="title-lg">SPOT THE BROKEN MODEL</h2>
+      <div class="hud-panel example-box" style="margin-top:12px;">
+        <div class="hud-panel-label">⚠ INCIDENT SCENARIO</div>
+        <p style="font-size:16px;">An indoor warehouse drone controller (tested in calm air with fixed payload) is deployed outdoors during a <strong>40 km/h Mumbai monsoon gust</strong> carrying a wet delivery box—and immediately drifts off course. <strong>Click each diagnosis card below to inspect what failed:</strong></p>
+      </div>
+
+      <div class="iso-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:24px;">
+        <div class="iso-card" onclick="revealFlaw(this, 'BROKEN ASSUMPTION', 'The indoor model assumed zero wind velocity (v_wind = 0). External gust forces were completely omitted from the equations.')">
+          <span class="iso-rank">HYPOTHESIS #1</span>
+          <h3>Environment Assumption</h3>
+          <p class="flaw-body">Click to inspect boundary assumption...</p>
+          <div class="iso-metric">CHECK →</div>
+        </div>
+        <div class="iso-card" onclick="revealFlaw(this, 'SHIFTED PARAMETER', 'Rainwater soaked the cardboard payload, increasing total mass parameter (m) beyond the tuned hover thrust constant.')">
+          <span class="iso-rank">HYPOTHESIS #2</span>
+          <h3>Payload Mass Parameter</h3>
+          <p class="flaw-body">Click to inspect mass &amp; thrust constants...</p>
+          <div class="iso-metric">CHECK →</div>
+        </div>
+        <div class="iso-card" onclick="revealFlaw(this, 'UNMODELLED STATE', 'Turbulent crosswinds induced rapid roll/yaw oscillations faster than the controller’s discrete state update interval (Δt).')">
+          <span class="iso-rank">HYPOTHESIS #3</span>
+          <h3>Sampling Resolution (Δt)</h3>
+          <p class="flaw-body">Click to inspect state update rate...</p>
+          <div class="iso-metric">CHECK →</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: DETERMINISTIC SYSTEMS -->
+    <section class="slide" data-slide="9">
+      <div class="kicker"><span>09 //</span> SYSTEM PARADIGMS</div>
+      <h2 class="title-lg">DETERMINISTIC SYSTEMS</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>A system with zero randomness, where identical starting conditions and parameters always produce the exact same outcome.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>Every future state is completely locked in by the current state and transition rules. Re-running the simulation 1,000 times from identical inputs yields the exact same trajectory down to the last decimal.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: SOLAR ECLIPSE &amp; LOGIC GATES</div>
+            <p>Planetary mechanics allow astronomers to predict the exact second of a solar eclipse centuries in advance.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="pixel-badge" style="position:absolute;top:14px;left:14px;">100% REPEATABLE TRAJECTORY</div>
+          <div class="pixel-num" data-count="100" style="font-size:88px;">0</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent);margin-bottom:14px;">% IDENTICAL OUTPUT ACROSS RUNS</div>
+          <svg width="280" height="90" viewBox="0 0 280 90">
+            <line x1="20" y1="45" x2="260" y2="45" stroke="rgba(27,231,255,0.3)" stroke-width="1" />
+            <circle cx="45" cy="45" r="18" fill="#1be7ff" />
+            <circle cx="155" cy="45" r="7" fill="#ffffff" />
+            <circle cx="225" cy="45" r="12" fill="none" stroke="#1be7ff" stroke-width="2" />
+            <text x="45" y="78" text-anchor="middle" fill="#7aa3b2" font-family="JetBrains Mono" font-size="10">SUN</text>
+            <text x="155" y="78" text-anchor="middle" fill="#7aa3b2" font-family="JetBrains Mono" font-size="10">MOON</text>
+            <text x="225" y="78" text-anchor="middle" fill="#7aa3b2" font-family="JetBrains Mono" font-size="10">EARTH</text>
+          </svg>
+          <a href="solar_system.html" class="cyber-btn solid" style="margin-top:14px;text-decoration:none;">
+            LAUNCH 3D SOLAR SYSTEM SIM ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: STOCHASTIC SYSTEMS -->
+    <section class="slide" data-slide="10">
+      <div class="kicker"><span>10 //</span> SYSTEM PARADIGMS</div>
+      <h2 class="title-lg">STOCHASTIC SYSTEMS</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ INTRODUCTION</div>
+            <p>A system incorporating randomness or probability distributions, causing identical starting states to produce different outcomes across runs.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ DEEP EXPLANATION</div>
+            <p>State transitions sample from random noise or probability curves. Engineers execute <strong>Monte Carlo simulations</strong>—running hundreds of trials to map average behavior and worst-case risk bounds.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ REAL-LIFE EXAMPLE: STOCK PRICES &amp; GPS SENSOR NOISE</div>
+            <p>Market volatility and robot sensor drift never repeat identically—so systems model probability envelopes rather than one line.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <button class="cyber-btn" style="margin-bottom:10px;" onclick="runMonteCarlo()">↻ RUN 10 MONTE CARLO PATHS</button>
+          <canvas id="mcCanvas" width="340" height="195" style="width:100%;max-width:340px;height:195px;"></canvas>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-top:6px;">
+            SAME INITIAL VALUE → BRANCHING PROBABILITY ENVELOPE
+          </div>
+          <a href="stochastic_simulator.html" class="cyber-btn solid" style="margin-top:12px;text-decoration:none;">
+            LAUNCH MONTE CARLO SIM ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: LIVE CHALLENGE #2 — DETERMINISTIC OR STOCHASTIC -->
+    <section class="slide" data-slide="11">
+      <div class="kicker"><span>11 //</span> RAPID-FIRE AUDIENCE POLL</div>
+      <h2 class="title-lg">DETERMINISTIC OR STOCHASTIC?</h2>
+      <p class="subtitle" style="margin-top:4px;">Ask the room first, then click each scenario to reveal its classification.</p>
+
+      <div style="display:flex;flex-direction:column;gap:11px;margin-top:20px;">
+        <div class="quiz-row" onclick="revealQuiz(this, 'DETERMINISTIC', 'Fixed 60s green / 30s red cycle has zero randomness.')">
+          <span style="font-size:16px;font-weight:600;">01. A traffic signal programmed on a fixed 60-second timer</span>
+          <span class="pixel-badge quiz-ans">CLICK TO REVEAL</span>
+        </div>
+        <div class="quiz-row" onclick="revealQuiz(this, 'STOCHASTIC', 'Driver arrival times fluctuate randomly minute by minute.')">
+          <span style="font-size:16px;font-weight:600;">02. Vehicle arrival intervals at Vashi Toll Plaza at 6:00 PM</span>
+          <span class="pixel-badge quiz-ans">CLICK TO REVEAL</span>
+        </div>
+        <div class="quiz-row" onclick="revealQuiz(this, 'DETERMINISTIC', 'Governed by exact orbital mechanics without random variables.')">
+          <span style="font-size:16px;font-weight:600;">03. Exact time of sunrise over Mumbai tomorrow morning</span>
+          <span class="pixel-badge quiz-ans">CLICK TO REVEAL</span>
+        </div>
+        <div class="quiz-row" onclick="revealQuiz(this, 'STOCHASTIC', 'Every throw samples uniformly from {1, 2, 3, 4, 5, 6}.')">
+          <span style="font-size:16px;font-weight:600;">04. Rolling a fair six-sided die in a board game simulation</span>
+          <span class="pixel-badge quiz-ans">CLICK TO REVEAL</span>
+        </div>
+        <div class="quiz-row" onclick="revealQuiz(this, 'STOCHASTIC', 'Thermal and ambient light jitter introduce Gaussian measurement noise.')">
+          <span style="font-size:16px;font-weight:600;">05. Raw distance readings from an autonomous robot’s LiDAR sensor</span>
+          <span class="pixel-badge quiz-ans">CLICK TO REVEAL</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: APPLICATION 1 — ROBOTICS & AEROSPACE -->
+    <section class="slide" data-slide="12">
+      <div class="kicker"><span>12 //</span> REAL-WORLD APPLICATIONS</div>
+      <h2 class="title-lg">ROBOTICS &amp; AEROSPACE</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ WHY SIMULATE HERE?</div>
+            <p>Testing unverified flight controllers or robotic grippers on real hardware risks expensive crashes and safety hazards.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ HOW IT WORKS</div>
+            <p>Engineers build <strong>Digital Twins</strong> inside physics engines (Gazebo, MuJoCo, Isaac Sim) to run 10,000+ simulated flight hours, wind disturbances, and sensor failures in minutes before deploying code to real motors.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ IMPACT</div>
+            <p>Zero broken propellers during training—controllers arrive on physical hardware already stabilized.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="pixel-badge" style="position:absolute;top:14px;left:14px;">SIM-TO-REAL DIGITAL TWIN</div>
+          <div class="pixel-num" data-count="10000" style="font-size:74px;">0</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent);margin-bottom:14px;">VIRTUAL FLIGHT HOURS // 0 HARDWARE CRASHES</div>
+          <svg width="240" height="110" viewBox="0 0 240 110">
+            <rect x="75" y="42" width="90" height="24" fill="none" stroke="#1be7ff" stroke-width="1.5" />
+            <line x1="40" y1="30" x2="75" y2="48" stroke="#1be7ff" stroke-width="1.5" />
+            <line x1="200" y1="30" x2="165" y2="48" stroke="#1be7ff" stroke-width="1.5" />
+            <ellipse cx="40" cy="28" rx="28" ry="5" fill="rgba(27,231,255,0.25)" stroke="#1be7ff" />
+            <ellipse cx="200" cy="28" rx="28" ry="5" fill="rgba(27,231,255,0.25)" stroke="#1be7ff" />
+            <text x="120" y="58" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono" font-size="10">UAV-SIM</text>
+          </svg>
+          <a href="drone_simulator.html" class="cyber-btn solid" style="margin-top:12px;text-decoration:none;">
+            LAUNCH 3D SITL DRONE SIM ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 13: APPLICATION 2 — HEALTHCARE & EPIDEMIOLOGY -->
+    <section class="slide" data-slide="13">
+      <div class="kicker"><span>13 //</span> REAL-WORLD APPLICATIONS</div>
+      <h2 class="title-lg">HEALTHCARE &amp; EPIDEMIOLOGY</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ WHY SIMULATE HERE?</div>
+            <p>Public health teams cannot run live real-world experiments with dangerous outbreaks to see which policy works best.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ HOW IT WORKS</div>
+            <p>Compartmental models (<strong>S-I-R</strong>: Susceptible, Infected, Recovered) and transit-network simulations forecast infection peaks and test how vaccination drives or staggered office hours flatten the curve.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ IMPACT</div>
+            <p>Helps hospitals allocate ICU beds and oxygen supplies weeks before peak demand arrives.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div style="display:flex;gap:10px;margin-bottom:10px;">
+            <button class="cyber-btn active" id="btnMapAbstract" onclick="toggleMapMode('abstract')">ABSTRACTED MUMBAI RAIL GRAPH</button>
+            <button class="cyber-btn" id="btnMapRaw" onclick="toggleMapMode('raw')">RAW GEOGRAPHY</button>
+          </div>
+          <svg id="mapSvg" width="380" height="245" viewBox="0 0 420 270" style="width:100%;max-width:390px;height:auto;"></svg>
+          <div id="mapCaption" style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--accent);margin-top:6px;">
+            HIGH ABSTRACTION: Topology &amp; interchanges preserved, noise removed.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: STATE VARIABLES -->
+    <!-- SLIDE 13: APPLICATION 2 — HEALTHCARE & EPIDEMIOLOGY -->
+    <section class="slide" data-slide="13">
+      <div class="kicker"><span>13 //</span> REAL-WORLD APPLICATIONS</div>
+      <h2 class="title-lg">HEALTHCARE &amp; EPIDEMIOLOGY</h2>
+      <div class="split-layout">
+        <div class="info-stack">
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ WHY SIMULATE HERE?</div>
+            <p>Public health teams cannot run live real-world experiments with dangerous outbreaks to see which policy works best.</p>
+          </div>
+          <div class="hud-panel">
+            <div class="hud-panel-label">▸ HOW IT WORKS</div>
+            <p>Compartmental models (<strong>S-I-R</strong>: Susceptible, Infected, Recovered) and transit-network simulations forecast infection peaks and test how vaccination drives or staggered office hours flatten the curve.</p>
+          </div>
+          <div class="hud-panel example-box">
+            <div class="hud-panel-label">★ IMPACT</div>
+            <p>Helps hospitals allocate ICU beds and oxygen supplies weeks before peak demand arrives.</p>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div style="display:flex;gap:10px;margin-bottom:12px;">
+            <button class="cyber-btn active" id="btnSirBase" onclick="drawSirCurve(false)">NO INTERVENTION</button>
+            <button class="cyber-btn" id="btnSirFlatten" onclick="drawSirCurve(true)">FLATTEN CURVE</button>
+          </div>
+          <canvas id="sirCanvas" width="340" height="190" style="width:100%;max-width:340px;height:190px;"></canvas>
+          <div id="sirNote" style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--accent);margin-top:8px;">
+            NO INTERVENTION: Sharp spike overwhelms ICU capacity.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 14: APPLICATION 3 & CHECKPOINT SUMMARY (NEON MAGENTA THEME) -->
+    <section class="slide" data-slide="14">
+      <div class="summary-layout">
+        <!-- Left Framed Poster Card -->
+        <div class="poster-card l-brackets">
+          <div class="poster-watermark">2026</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="background:#06090e;color:#ff47b6;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;padding:4px 8px;">SIMULATION CHECKPOINT</span>
+          </div>
+
+          <div style="margin:auto 0;">
+            <div style="font-family:'Chakra Petch',sans-serif;font-size:26px;font-weight:700;line-height:1.1;margin-bottom:10px;">
+              URBAN TRAFFIC &amp; CITY ENGINEERING
+            </div>
+            <p style="font-size:13.5px;font-weight:600;line-height:1.45;">
+              Before pouring concrete for a new flyover or changing signal timings, civil engineers simulate thousands of virtual commuters to verify bottlenecks actually clear instead of shifting downstream.
+            </p>
+          </div>
+
+          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;border-top:2px solid #06090e;padding-top:8px;">
+            STATUS: READY FOR NUMERICAL LAB →
+          </div>
+        </div>
+
+        <!-- Right 2-Column Telemetry Summary -->
+        <div>
+          <div class="kicker"><span>⚑</span> SESSION TELEMETRY SUMMARY</div>
+          <h2 class="title-xl" style="font-size:clamp(34px,3.8vw,50px);">MODELLING SUMMARY</h2>
+
+          <div class="stat-grid-2col">
+            <div class="stat-item">
+              <label>Core Building Blocks</label>
+              <div class="val" data-count="4">0</div>
+            </div>
+            <div class="stat-item">
+              <label>What-If Scenarios</label>
+              <div class="val">∞</div>
+            </div>
+            <div class="stat-item">
+              <label>System Paradigms</label>
+              <div class="val" data-count="2">0</div>
+            </div>
+            <div class="stat-item">
+              <label>Real-World Domains</label>
+              <div class="val" data-count="3">0</div>
+            </div>
+            <div class="stat-item">
+              <label>Hardware Risk in Sim</label>
+              <div class="val" data-count="0">0</div>
+            </div>
+            <div class="stat-item">
+              <label>Next Step</label>
+              <div style="font-size:18px;font-weight:700;color:#ffffff;margin-top:8px;">5-Min Paper Model →</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 15: 5-MINUTE MINI-ACTIVITY (NEON MAGENTA L-BRACKET FRAME) -->
+    <section class="slide" data-slide="15">
+      <div class="kicker"><span>⚑</span> HANDS-ON GROUP EXERCISE</div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px;">
+        <div>
+          <h2 class="title-xl" style="font-size:clamp(30px,3.6vw,48px);">BUILD A PAPER MODEL</h2>
+          <p class="subtitle">Pair up for 5 minutes and design a simulation blueprint for a <strong>College Canteen Lunch Queue</strong>.</p>
+        </div>
+
+        <!-- Live 5:00 Countdown Timer -->
+        <div class="hud-panel" style="display:flex;align-items:center;gap:16px;padding:10px 18px;">
+          <div>
+            <div class="hud-panel-label" style="margin-bottom:2px;">ACTIVITY TIMER</div>
+            <div class="pixel-num" id="timerDisplay" style="font-size:44px;">05:00</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button class="cyber-btn solid" id="btnTimerToggle" onclick="toggleTimer()">START</button>
+            <button class="cyber-btn" style="padding:5px 10px;font-size:11px;" onclick="resetTimer()">RESET</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 L-Bracket Framed Cards -->
+      <div class="iso-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:10px;">
+        <div class="hud-panel l-brackets" style="padding:22px;cursor:pointer;" onclick="toggleActivityHint(this, '• Queue length at counter\n• Average student wait time\n• Food trays remaining')">
+          <span class="pixel-badge" style="margin-bottom:12px;">01 // STATE VARIABLES</span>
+          <h3 style="font-family:'Chakra Petch',sans-serif;font-size:20px;margin-bottom:8px;">What changes every minute?</h3>
+          <p class="hint-text" style="white-space:pre-line;color:var(--muted);">Discuss with your partner first, then click card to reveal sample answer.</p>
+        </div>
+
+        <div class="hud-panel l-brackets" style="padding:22px;cursor:pointer;" onclick="toggleActivityHint(this, '• Number of billing counters (2)\n• Student arrival rate (students/min)\n• Average billing & serving speed')">
+          <span class="pixel-badge" style="margin-bottom:12px;">02 // PARAMETERS</span>
+          <h3 style="font-family:'Chakra Petch',sans-serif;font-size:20px;margin-bottom:8px;">What constants define the canteen?</h3>
+          <p class="hint-text" style="white-space:pre-line;color:var(--muted);">Discuss with your partner first, then click card to reveal sample answer.</p>
+        </div>
+
+        <div class="hud-panel l-brackets" style="padding:22px;cursor:pointer;" onclick="toggleActivityHint(this, '• Strict FIFO (no line jumping)\n• Every student orders 1 combo\n• Payment QR scanner never goes offline')">
+          <span class="pixel-badge" style="margin-bottom:12px;">03 // ASSUMPTIONS</span>
+          <h3 style="font-family:'Chakra Petch',sans-serif;font-size:20px;margin-bottom:8px;">What simplifications keep it workable?</h3>
+          <p class="hint-text" style="white-space:pre-line;color:var(--muted);">Discuss with your partner first, then click card to reveal sample answer.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);">USE ← / → KEYS OR HUD BUTTONS TO NAVIGATE</span>
+        <button class="cyber-btn solid" onclick="goToSlide(0)">RESTART DECK ↺</button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /* ==========================================================
+       1. SLIDE NAVIGATION, THEME SHIFT & PIXEL ROLL-UP COUNTERS
+       ========================================================== */
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const paginationBar = document.getElementById('paginationBar');
+    let currentSlide = 0;
+
+    // Build pagination dots
+    slides.forEach((_, idx) => {
+      const dot = document.createElement('div');
+      dot.className = 'page-dot' + (idx === 0 ? ' active' : '');
+      dot.title = `Slide ${idx}`;
+      dot.addEventListener('click', () => goToSlide(idx));
+      paginationBar.appendChild(dot);
+    });
+
+    function animateCounters(slideEl) {
+      const counters = slideEl.querySelectorAll('[data-count]');
+      counters.forEach(el => {
+        const target = parseInt(el.getAttribute('data-count'), 10);
+        if (target === 0) {
+          el.textContent = '0';
+          return;
+        }
+        const steps = 16;
+        let step = 0;
+        const interval = setInterval(() => {
+          step++;
+          const progress = step / steps;
+          const val = Math.round(target * (1 - Math.pow(1 - progress, 3)));
+          el.textContent = val.toLocaleString();
+          if (step >= steps) {
+            el.textContent = target.toLocaleString();
+            clearInterval(interval);
+          }
+        }, 28);
+      });
+    }
+
+    function goToSlide(index) {
+      if (index < 0) index = slides.length - 1;
+      if (index >= slides.length) index = 0;
+
+      slides[currentSlide].classList.remove('active');
+      paginationBar.children[currentSlide].classList.remove('active');
+
+      currentSlide = index;
+      const activeSlide = slides[currentSlide];
+      activeSlide.classList.add('active');
+      paginationBar.children[currentSlide].classList.add('active');
+
+      if (currentSlide >= 14) {
+        document.body.classList.add('theme-magenta');
+      } else {
+        document.body.classList.remove('theme-magenta');
+      }
+
+      animateCounters(activeSlide);
+      playHudBlip(currentSlide >= 14 ? 660 : 520);
+
+      if (currentSlide === 4) toggleMapMode('abstract');
+      if (currentSlide === 6) updateThrustCalc();
+      if (currentSlide === 7) setDragMode(false);
+      if (currentSlide === 10) runMonteCarlo();
+      if (currentSlide === 13) drawSirCurve(false);
+    }
+
+    document.getElementById('btnPrev').addEventListener('click', () => goToSlide(currentSlide - 1));
+    document.getElementById('btnNext').addEventListener('click', () => goToSlide(currentSlide + 1));
+    document.getElementById('btnHome').addEventListener('click', () => goToSlide(0));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        if (document.activeElement.tagName !== 'BUTTON') goToSlide(currentSlide + 1);
+      } else if (e.key === 'ArrowLeft') {
+        goToSlide(currentSlide - 1);
+      }
+    });
+
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    let audioEnabled = false;
+    let audioCtx = null;
+
+    document.getElementById('btnAudio').addEventListener('click', () => {
+      audioEnabled = !audioEnabled;
+      document.getElementById('iconAudioOn').style.display = audioEnabled ? 'block' : 'none';
+      document.getElementById('iconAudioOff').style.display = audioEnabled ? 'none' : 'block';
+      if (audioEnabled) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        playHudBlip(740);
+      }
+    });
+
+    function playHudBlip(freq = 540) {
+      if (!audioEnabled || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.35, audioCtx.currentTime + 0.06);
+        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.065);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.07);
+      } catch (e) {}
+    }
+
+    const sparkCanvas = document.getElementById('sparkCanvas');
+    const sCtx = sparkCanvas.getContext('2d');
+    function resizeSparks() {
+      sparkCanvas.width = window.innerWidth;
+      sparkCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeSparks);
+    resizeSparks();
+
+    const sparks = Array.from({ length: 34 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      vy: 0.35 + Math.random() * 0.75,
+      size: Math.random() > 0.5 ? 2 : 3,
+      alpha: 0.2 + Math.random() * 0.5
+    }));
+
+    function renderSparks() {
+      sCtx.clearRect(0, 0, sparkCanvas.width, sparkCanvas.height);
+      const isMagenta = document.body.classList.contains('theme-magenta');
+      sCtx.fillStyle = isMagenta ? '#ff47b6' : '#1be7ff';
+      sparks.forEach(p => {
+        p.y -= p.vy;
+        if (p.y < 0) {
+          p.y = sparkCanvas.height;
+          p.x = Math.random() * sparkCanvas.width;
+        }
+        sCtx.globalAlpha = p.alpha * (currentSlide === 0 || currentSlide >= 14 ? 0.85 : 0.28);
+        sCtx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      });
+      requestAnimationFrame(renderSparks);
+    }
+    renderSparks();
+
+    function selectIsoCard(cardEl, jumpTarget) {
+      cardEl.parentElement.querySelectorAll('.iso-card').forEach(c => c.classList.remove('featured'));
+      cardEl.classList.add('featured');
+      playHudBlip(620);
+      if (jumpTarget && event.detail === 2) goToSlide(jumpTarget);
+    }
+
+    // Slide 2: CFD Wind-Tunnel Airflow Particle Loop
+    const cfdCanvas = document.getElementById('cfdCanvas');
+    const cfdCtx = cfdCanvas.getContext('2d');
+    const airParticles = Array.from({ length: 48 }, () => ({
+      x: Math.random() * 340,
+      y: 25 + Math.random() * 180,
+      speed: 2.2 + Math.random() * 1.6
+    }));
+
+    function animateCfd() {
+      if (currentSlide === 2) {
+        cfdCtx.clearRect(0, 0, 340, 230);
+        cfdCtx.strokeStyle = '#1be7ff';
+        cfdCtx.lineWidth = 2;
+        cfdCtx.fillStyle = 'rgba(27,231,255,0.14)';
+        cfdCtx.beginPath();
+        cfdCtx.ellipse(170, 115, 42, 22, 0, 0, Math.PI * 2);
+        cfdCtx.fill();
+        cfdCtx.stroke();
+
+        airParticles.forEach(p => {
+          p.x += p.speed;
+          if (p.x > 340) p.x = 0;
+          const dx = p.x - 170;
+          const dy = p.y - 115;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          let offsetY = 0;
+          if (dist < 68) {
+            offsetY = (dy >= 0 ? 1 : -1) * (68 - dist) * 0.42;
+          }
+          cfdCtx.fillStyle = dist < 68 ? '#ffffff' : '#1be7ff';
+          cfdCtx.fillRect(p.x, p.y + offsetY, 8, 2);
+        });
+      }
+      requestAnimationFrame(animateCfd);
+    }
+    animateCfd();
+
+    // Slide 4: Mumbai Suburban Rail Network Abstraction Toggle (Based on Official Schematic)
+    function toggleMapMode(mode) {
+      const svg = document.getElementById('mapSvg');
+      const cap = document.getElementById('mapCaption');
+      document.getElementById('btnMapAbstract').classList.toggle('active', mode === 'abstract');
+      document.getElementById('btnMapRaw').classList.toggle('active', mode === 'raw');
+      playHudBlip(580);
+
+      if (mode === 'abstract') {
+        svg.innerHTML = `
+          <!-- Legend Badges -->
+          <g font-family="JetBrains Mono" font-size="7.5" font-weight="700">
+            <rect x="248" y="8" width="8" height="4" fill="#ff5a36" />
+            <text x="260" y="12.5" fill="#ffb3a1">WESTERN</text>
+            <rect x="315" y="8" width="8" height="4" fill="#00ff9d" />
+            <text x="327" y="12.5" fill="#9effd6">CENTRAL</text>
+            <rect x="248" y="18" width="8" height="4" fill="#1be7ff" />
+            <text x="260" y="22.5" fill="#9eefff">HARBOUR</text>
+            <rect x="315" y="18" width="8" height="4" fill="#ffb800" />
+            <text x="327" y="22.5" fill="#ffe08a">TRANS-HBR</text>
+            <rect x="248" y="28" width="8" height="4" fill="#ff47b6" />
+            <text x="260" y="32.5" fill="#ffb3e0">VASAI-DIVA / METRO</text>
+          </g>
+
+          <!-- WESTERN LINE (Orange-Red: Churchgate -> Dahanu Road) -->
+          <polyline points="56,246 56,184 68,172 68,46 68,14" fill="none" stroke="#ff5a36" stroke-width="3.2" stroke-linejoin="round" />
+
+          <!-- CENTRAL LINE (Emerald Green: Mumbai CST -> Kalyan -> Kasara / Karjat / Khopoli) -->
+          <polyline points="82,246 82,184 96,170 162,112 222,112 292,112 314,96 364,58" fill="none" stroke="#00ff9d" stroke-width="3.2" stroke-linejoin="round" />
+          <polyline points="314,96 364,132 364,204 334,234" fill="none" stroke="#00ff9d" stroke-width="3.2" stroke-linejoin="round" />
+
+          <!-- HARBOUR LINE (Electric Cyan: Mumbai CST -> Wadala -> Kurla -> Vashi -> Panvel & Wadala -> Bandra -> Andheri) -->
+          <polyline points="78,242 78,224 106,224 134,196 134,168 152,150 212,150 226,162 226,184 268,214 316,214" fill="none" stroke="#1be7ff" stroke-width="3" stroke-linejoin="round" />
+          <polyline points="134,186 112,164 74,154 74,104" fill="none" stroke="#1be7ff" stroke-width="2.4" stroke-linejoin="round" opacity="0.9" />
+
+          <!-- TRANS-HARBOUR & URAN LINE (Amber Yellow: Thane -> Vashi -> Nerul -> Uran) -->
+          <polyline points="222,116 222,146 214,152" fill="none" stroke="#ffb800" stroke-width="2.8" stroke-linejoin="round" />
+          <polyline points="226,186 246,204 246,242 192,242" fill="none" stroke="#ffb800" stroke-width="2.6" stroke-dasharray="4 3" stroke-linejoin="round" />
+
+          <!-- VASAI-DIVA & VERSOVA-GHATKOPAR METRO (Neon Magenta) -->
+          <polyline points="68,46 196,46 254,88 254,112" fill="none" stroke="#ff47b6" stroke-width="2.6" stroke-linejoin="round" />
+          <polyline points="26,104 68,104 108,120 144,120 162,130" fill="none" stroke="#ff47b6" stroke-width="2.4" stroke-dasharray="3 2" stroke-linejoin="round" />
+
+          <!-- DIVA - PANVEL - KARJAT CONNECTOR -->
+          <polyline points="254,112 254,152 292,184 292,214 316,214 364,204" fill="none" stroke="#7aa3b2" stroke-width="1.4" stroke-dasharray="2 2" />
+
+          <!-- INTERCHANGE PILL CAPSULES (Dadar, Kurla, Vashi) -->
+          <line x1="68" y1="176" x2="82" y2="184" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" />
+          <line x1="138" y1="136" x2="150" y2="148" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" />
+          <line x1="212" y1="150" x2="222" y2="146" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" />
+
+          <!-- MAJOR INTERCHANGE & TERMINAL NODES -->
+          <g fill="#06090e" stroke="#ffffff" stroke-width="2">
+            <circle cx="56" cy="246" r="4.5" /><circle cx="56" cy="216" r="3.5" /><circle cx="68" cy="176" r="4.2" />
+            <circle cx="68" cy="134" r="4" /><circle cx="68" cy="104" r="4.5" /><circle cx="68" cy="74" r="3.8" />
+            <circle cx="68" cy="46" r="4.5" /><circle cx="68" cy="28" r="3.5" /><circle cx="68" cy="14" r="4" />
+            <circle cx="82" cy="246" r="4.5" /><circle cx="82" cy="184" r="4.2" /><circle cx="138" cy="136" r="4.2" />
+            <circle cx="162" cy="130" r="4" /><circle cx="222" cy="112" r="4.5" /><circle cx="254" cy="112" r="4" />
+            <circle cx="314" cy="96" r="4.5" /><circle cx="364" cy="58" r="4" /><circle cx="364" cy="204" r="4" />
+            <circle cx="334" cy="234" r="3.8" /><circle cx="134" cy="186" r="4" /><circle cx="212" cy="150" r="4.2" />
+            <circle cx="226" cy="184" r="4" /><circle cx="268" cy="214" r="3.8" /><circle cx="316" cy="214" r="4.5" />
+            <circle cx="192" cy="242" r="3.8" /><circle cx="26" cy="104" r="3.5" />
+          </g>
+
+          <!-- CRISP STATION LABELS -->
+          <g font-family="JetBrains Mono" font-size="8" font-weight="700" fill="#eafcff">
+            <text x="6" y="256">CHURCHGATE</text>
+            <text x="89" y="254" fill="#1be7ff">CSMT</text>
+            <text x="8" y="218" font-size="7" fill="#9ec5d3">MUM CENTRAL</text>
+            <text x="32" y="178">DADAR</text>
+            <text x="31" y="137">BANDRA</text>
+            <text x="27" y="96">ANDHERI</text>
+            <text x="6" y="115" font-size="7" fill="#ff47b6">VERSOVA</text>
+            <text x="26" y="76">BORIVALI</text>
+            <text x="22" y="48">VASAI RD</text>
+            <text x="38" y="30" font-size="7">VIRAR</text>
+            <text x="20" y="16" font-size="7">DAHANU</text>
+            <text x="142" y="189" font-size="7" fill="#9eefff">WADALA</text>
+            <text x="112" y="133">KURLA</text>
+            <text x="167" y="137" font-size="7">GHATKOPAR</text>
+            <text x="195" y="105" fill="#00ff9d">THANE</text>
+            <text x="250" y="104" font-size="7">DIVA</text>
+            <text x="302" y="87" fill="#00ff9d">KALYAN</text>
+            <text x="370" y="61">KASARA</text>
+            <text x="370" y="207">KARJAT</text>
+            <text x="340" y="242" font-size="7">KHOPOLI</text>
+            <text x="184" y="162" fill="#ffb800">VASHI</text>
+            <text x="196" y="188" font-size="7">NERUL</text>
+            <text x="242" y="224" font-size="7">BELAPUR</text>
+            <text x="308" y="226" fill="#1be7ff">PANVEL</text>
+            <text x="166" y="245" font-size="7" fill="#ffb800">URAN</text>
+          </g>
+        `;
+        cap.textContent = 'HIGH ABSTRACTION: All 6 corridors & interchanges preserved, clutter removed.';
+      } else {
+        svg.innerHTML = `
+          <!-- Arabian Sea, Vasai Creek, Ulhas River, Thane Creek & Mumbai Harbour Water Backdrop -->
+          <rect x="0" y="0" width="420" height="270" fill="#071a2c" />
+
+          <!-- Northern Mainland (Virar / Vasai / Bhiwandi) -->
+          <path d="M52,0 L420,0 L420,270 L282,270 C272,248 258,236 262,216 C265,198 242,190 232,175 C222,158 228,125 234,98 C238,78 210,58 175,44 C135,30 85,24 54,18 Z"
+                fill="#112233" stroke="#1be7ff" stroke-opacity="0.35" stroke-width="1" />
+
+          <!-- Salsette Island & South Mumbai Peninsula (Bandra / Colaba / Trombay) -->
+          <path d="M62,36 C96,42 145,52 178,72 C202,86 208,108 196,128 C185,146 172,162 162,176 C152,188 148,198 134,196 C122,194 118,180 108,186 C96,194 84,218 74,244 C68,258 58,260 54,252 C50,242 58,224 60,204 C62,185 56,168 64,152 C70,138 66,118 62,102 C58,84 64,58 62,36 Z"
+                fill="#132638" stroke="#1be7ff" stroke-opacity="0.45" stroke-width="1.1" />
+
+          <!-- Ulhas River & Thane Creek Water Channels -->
+          <path d="M52,24 C95,28 142,36 184,54 C216,68 232,92 224,116 C214,142 194,162 176,184 C158,206 135,235 110,270 L78,270 C92,242 115,212 138,192 C164,170 192,144 204,112 C212,88 192,68 158,54 C122,40 82,34 52,30 Z"
+                fill="#071a2c" />
+
+          <!-- Green Forest & Park Polygons (SGNP, Tungareshwar, Navi Mumbai Jungle) -->
+          <path d="M114,68 C134,62 162,68 174,86 C182,100 172,122 154,128 C136,134 116,122 112,104 C108,88 104,74 114,68 Z"
+                fill="rgba(0,255,157,0.16)" stroke="rgba(0,255,157,0.42)" stroke-width="0.9" />
+          <path d="M112,2 L166,2 C170,16 156,26 136,24 C118,22 108,14 112,2 Z"
+                fill="rgba(0,255,157,0.14)" stroke="rgba(0,255,157,0.35)" stroke-width="0.8" />
+          <path d="M254,116 C276,114 298,124 304,148 C308,168 292,186 272,184 C254,182 246,162 248,142 C250,128 246,118 254,116 Z"
+                fill="rgba(0,255,157,0.15)" stroke="rgba(0,255,157,0.38)" stroke-width="0.9" />
+          <path d="M276,222 C304,218 334,228 342,250 C346,260 338,268 322,268 L284,268 C274,256 268,232 276,222 Z"
+                fill="rgba(0,255,157,0.15)" stroke="rgba(0,255,157,0.38)" stroke-width="0.9" />
+
+          <!-- Tulsi, Vihar & Powai Lakes -->
+          <ellipse cx="144" cy="92" rx="6" ry="4" fill="#1be7ff" opacity="0.45" />
+          <ellipse cx="142" cy="112" rx="8" ry="5" fill="#1be7ff" opacity="0.45" />
+          <ellipse cx="148" cy="128" rx="6" ry="3.5" fill="#1be7ff" opacity="0.45" />
+
+          <!-- Geographic Curving Rail Tracks (Following Actual Terrain & Coastline) -->
+          <!-- Western Line -->
+          <path d="M54,4 C60,34 72,62 74,92 C76,120 68,146 68,172 C68,196 58,222 58,248"
+                fill="none" stroke="#ff5a36" stroke-width="2.2" />
+          <!-- Central Line -->
+          <path d="M66,246 C66,222 76,196 86,174 C98,150 132,142 152,124 C170,108 182,88 206,86 C228,84 244,92 266,86 C294,78 326,64 358,54"
+                fill="none" stroke="#00ff9d" stroke-width="2.2" />
+          <!-- Harbour & Trans-Harbour Curves -->
+          <path d="M68,244 C78,222 86,194 96,174 C108,156 126,154 146,162 C168,170 192,162 214,158 C232,155 234,174 238,184 C244,196 274,186 298,194 C324,202 346,214 366,224"
+                fill="none" stroke="#1be7ff" stroke-width="2" />
+          <path d="M206,88 C216,112 222,136 226,160 C230,180 242,202 246,226 C248,244 236,262 214,262 C194,262 180,250 174,236"
+                fill="none" stroke="#ffb800" stroke-width="1.9" stroke-dasharray="3 2" />
+          <!-- Vasai - Diva & Metro Curves -->
+          <path d="M62,28 C108,32 156,42 196,62 C226,76 244,82 254,88"
+                fill="none" stroke="#ff47b6" stroke-width="1.8" />
+          <path d="M54,126 L70,126 C86,126 96,138 114,138 C126,138 134,142 142,146"
+                fill="none" stroke="#ff47b6" stroke-width="1.7" stroke-dasharray="2.5 2" />
+
+          <!-- Geographic Terrain & Water Labels -->
+          <g font-family="JetBrains Mono" font-size="6.8" fill="#7aa3b2">
+            <text x="6" y="186" fill="#1be7ff">ARABIAN</text>
+            <text x="12" y="194" fill="#1be7ff">SEA</text>
+            <text x="114" y="232" fill="#1be7ff">MUMBAI HARBOUR</text>
+            <text x="176" y="138" fill="#1be7ff" transform="rotate(-62 176 138)">THANE CREEK</text>
+            <text x="118" y="96" fill="#00ff9d" font-weight="700">SANJAY GANDHI</text>
+            <text x="120" y="104" fill="#00ff9d" font-weight="700">NAT. PARK</text>
+            <text x="255" y="150" fill="#00ff9d">OPEN MIXED</text>
+            <text x="262" y="158" fill="#00ff9d">JUNGLE</text>
+            <text x="284" y="246" fill="#00ff9d">JUNGLE ZONE</text>
+          </g>
+
+          <!-- Cluttered Station Dots -->
+          <g fill="#ffffff" stroke="#06090e" stroke-width="0.8">
+            <circle cx="58" cy="248" r="2.6" /><circle cx="68" cy="244" r="2.6" />
+            <circle cx="68" cy="176" r="2.6" /><circle cx="70" cy="126" r="2.6" />
+            <circle cx="74" cy="92" r="2.6" /><circle cx="62" cy="28" r="2.6" />
+            <circle cx="114" cy="154" r="2.6" /><circle cx="142" cy="146" r="2.6" />
+            <circle cx="206" cy="86" r="2.8" /><circle cx="254" cy="88" r="2.6" />
+            <circle cx="316" cy="70" r="2.8" /><circle cx="214" cy="158" r="2.6" />
+            <circle cx="238" cy="184" r="2.6" /><circle cx="358" cy="220" r="2.8" />
+          </g>
+        `;
+        cap.textContent = 'RAW GEOGRAPHY: Coastlines, creeks, parks & curved tracks clutter transfer logic.';
+      }
+    }
+
+    // Slide 5: Live Drone State Variables Ticker
+    setInterval(() => {
+      if (currentSlide === 5) {
+        const t = Date.now() / 600;
+        document.getElementById('telAlt').textContent = (42 + Math.sin(t) * 2.4).toFixed(1) + ' m';
+        document.getElementById('telVel').textContent = (11.5 + Math.cos(t * 1.3) * 1.8).toFixed(1) + ' m/s';
+        document.getElementById('telAtt').textContent = (Math.sin(t * 1.7) * 6.5 >= 0 ? '+' : '') + (Math.sin(t * 1.7) * 6.5).toFixed(1) + '°';
+        const bat = Math.max(12, (88 - ((Date.now() / 2000) % 15))).toFixed(1);
+        document.getElementById('telBat').textContent = bat + '%';
+      }
+    }, 180);
+
+    // Slide 6: Drone Parameters Calculator
+    function updateThrustCalc() {
+      const mass = parseFloat(document.getElementById('paramMass').value);
+      const kv = parseInt(document.getElementById('paramKv').value, 10);
+      const grav = parseFloat(document.getElementById('paramGrav').value);
+
+      document.getElementById('paramMassVal').textContent = mass.toFixed(1) + ' kg';
+      document.getElementById('paramKvVal').textContent = kv + ' KV';
+      document.getElementById('paramGravVal').textContent = grav.toFixed(2) + ' m/s²';
+
+      const maxThrustNewtons = (kv / 920) * 33.6;
+      const weightNewtons = mass * grav;
+      const twr = (maxThrustNewtons / weightNewtons).toFixed(2);
+      const status = twr >= 1.5 ? 'STABLE' : (twr >= 1.0 ? 'SLOWNESS' : 'CANNOT LIFT');
+      document.getElementById('twrOutput').textContent = `${twr} : 1 [${status}]`;
+    }
+
+    // Slide 7: Projectile Drag Comparator
+    function setDragMode(dragOn) {
+      document.getElementById('btnDragOff').classList.toggle('active', !dragOn);
+      document.getElementById('btnDragOn').classList.toggle('active', dragOn);
+      playHudBlip(560);
+
+      const canvas = document.getElementById('projCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 340, 190);
+
+      ctx.strokeStyle = 'rgba(27,231,255,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(15, 170);
+      ctx.lineTo(325, 170);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1be7ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(25, 170);
+      ctx.quadraticCurveTo(170, 15, dragOn ? 295 : 315, 170);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff47b6';
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(25, 170);
+      if (!dragOn) {
+        ctx.quadraticCurveTo(170, 15, 315, 170);
+        document.getElementById('projStatus').textContent = 'ASSUMPTION (DRAG = 0): Cricket ball & feather follow identical path.';
+      } else {
+        ctx.quadraticCurveTo(65, 85, 95, 170);
+        document.getElementById('projStatus').textContent = 'REALITY (DRAG ON): Air resistance halts the feather immediately.';
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Slide 8: Spot the Flaw Reveal
+    function revealFlaw(card, title, detail) {
+      card.classList.add('featured');
+      card.querySelector('h3').textContent = title;
+      card.querySelector('.flaw-body').textContent = detail;
+      card.querySelector('.iso-metric').textContent = 'VERIFIED ✓';
+      playHudBlip(680);
+    }
+
+    // Slide 10: Stochastic Monte Carlo Paths
+    function runMonteCarlo() {
+      const canvas = document.getElementById('mcCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 340, 195);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.beginPath();
+      ctx.moveTo(20, 100);
+      ctx.lineTo(320, 100);
+      ctx.stroke();
+
+      for (let run = 0; run < 10; run++) {
+        let y = 100;
+        ctx.strokeStyle = run === 0 ? '#ffffff' : 'rgba(27,231,255,0.55)';
+        ctx.lineWidth = run === 0 ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(20, y);
+        for (let x = 20; x <= 320; x += 12) {
+          y += (Math.random() - 0.48) * 18;
+          y = Math.max(15, Math.min(180, y));
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      playHudBlip(640);
+    }
+
+    // Slide 11: Deterministic vs Stochastic Quiz Reveal
+    function revealQuiz(row, label, reason) {
+      if (row.classList.contains('revealed')) return;
+      row.classList.add('revealed');
+      const badge = row.querySelector('.quiz-ans');
+      badge.textContent = `${label} — ${reason}`;
+      if (label === 'STOCHASTIC') {
+        badge.style.background = '#ff47b6';
+      }
+      playHudBlip(label === 'STOCHASTIC' ? 660 : 520);
+    }
+
+    // Slide 13: SIR Epidemiological Curve
+    function drawSirCurve(flattened) {
+      document.getElementById('btnSirBase').classList.toggle('active', !flattened);
+      document.getElementById('btnSirFlatten').classList.toggle('active', flattened);
+      playHudBlip(580);
+
+      const canvas = document.getElementById('sirCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 340, 190);
+
+      ctx.strokeStyle = '#ff47b6';
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(20, 95);
+      ctx.lineTo(320, 95);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff47b6';
+      ctx.font = '10px JetBrains Mono';
+      ctx.fillText('ICU CAPACITY LIMIT', 200, 89);
+
+      ctx.strokeStyle = '#1be7ff';
+      ctx.fillStyle = 'rgba(27,231,255,0.18)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(20, 175);
+      if (!flattened) {
+        ctx.bezierCurveTo(95, 175, 115, 22, 155, 22);
+        ctx.bezierCurveTo(195, 22, 225, 175, 320, 175);
+        document.getElementById('sirNote').textContent = 'NO INTERVENTION: Sharp spike overwhelms ICU capacity.';
+      } else {
+        ctx.bezierCurveTo(100, 175, 130, 108, 185, 108);
+        ctx.bezierCurveTo(240, 108, 275, 175, 320, 175);
+        document.getElementById('sirNote').textContent = 'INTERVENTION ACTIVE: Curve flattened safely below ICU limit.';
+      }
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Slide 15: 5-Minute Countdown Timer & Hint Reveals
+    let timerSeconds = 300;
+    let timerInterval = null;
+
+    function updateTimerDisplay() {
+      const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById('btnTimerToggle');
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        btn.textContent = 'RESUME';
+      } else {
+        btn.textContent = 'PAUSE';
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) {
+            timerSeconds--;
+            updateTimerDisplay();
+          } else {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            btn.textContent = 'DONE!';
+            playHudBlip(880);
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerSeconds = 300;
+      updateTimerDisplay();
+      document.getElementById('btnTimerToggle').textContent = 'START';
+    }
+
+    function toggleActivityHint(card, answerText) {
+      const p = card.querySelector('.hint-text');
+      p.textContent = answerText;
+      p.style.color = '#ffffff';
+      playHudBlip(700);
+    }
+
+    // Initialize counters on Slide 0
+    animateCounters(slides[0]);
+  </script>
+</body>
+</html>
