@@ -1,14 +1,18 @@
 {
   "name": "computational-modelling-site",
   "version": "1.0.0",
-  "private": true,
-  "type": "module",
+  "description": "",
+  "main": "index.js",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "serve .",
+    "dev": "serve ."
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
   "devDependencies": {
-    "vite": "^8.4.4"
+    "serve": "^14.2.8"
   }
 }
